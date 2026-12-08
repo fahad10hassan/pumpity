@@ -1,0 +1,3 @@
+# Netlify publishes the dist folder exactly as it is. Nothing is built on Netlify.
+[build]
+  publish = "dist"

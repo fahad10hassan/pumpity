@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<!-- Pumpity 1.4. One hand-written file, no framework.
+     Order inside: styles, then the plan / PRs / form cards, then storage and sync, then the screens.
+     Needs two small files next to it: sw.js (opens the app with no signal) and icon.png (home screen icon). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pumpity">
+<meta name="theme-color" content="#0A0C0F">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<title>Pumpity</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="grow"><div id="h-sub"></div><h1 id="h-title"></h1></div>
+  <div class="h-right">
+    <button id="sync" class="sync" data-act="settings"><i></i></button>
+    <button class="icon-btn" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button>
+  </div>
+</header>
+<main id="view"></main>
+<div id="timer" hidden>
+  <div id="t-bar"></div>
+  <div class="t-row"><span id="t-time">0:00</span><span id="t-label"></span><button class="btn sm" data-act="t-add">+15 s</button><button class="btn sm" data-act="t-skip">Skip</button></div>
+</div>
+<nav id="tabs">
+  <button class="tab" id="tab-today" data-act="tab" data-tab="today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M6.5 7v10M17.5 7v10M21 10v4M6.5 12h11"/></svg><span>Today</span></button>
+  <button class="tab" id="tab-prs" data-act="tab" data-tab="prs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 01-10 0V4zM7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3M12 14v4M8 20h8"/></svg><span>PRs</span></button>
+  <button class="tab" id="tab-log" data-act="tab" data-tab="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14h16M8 15l3-4 3 2 4-6"/></svg><span>Log</span></button>
+</nav>
+<div id="backdrop" data-act="close-sheet" hidden></div>
+<div id="sheet" hidden></div>
+<div id="toast" hidden></div>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>
