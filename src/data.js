@@ -1,12 +1,14 @@
 /* ================= Pumpity: plan, PRs and form cards ================= */
 'use strict';
 
-const APP_VER = '1.4';
+const APP_VER = '1.5';
 const FB_VER = '12.17.1';
 
 /* To hard-wire cloud sync, replace null with your Firebase config object.
    Leaving it null is fine: you can paste the config in Settings instead. */
-const FIREBASE_CONFIG = null;
+/* Public web config of the Firebase project. It is not a password: every Firebase web page carries one.
+   The Firestore rules decide who can read or write. Keep this on one line (test/testsite.py looks for it). */
+const FIREBASE_CONFIG = { apiKey: "AIzaSyDPoxP0sEuvmP3kthVF0nmwgEfG7EWXizw", authDomain: "shred-7ea96.firebaseapp.com", projectId: "shred-7ea96", storageBucket: "shred-7ea96.firebasestorage.app", messagingSenderId: "334243385811", appId: "1:334243385811:web:29c7529a93edd9d1379f26" };
 
 const GROUPS = ['CHEST', 'LATS', 'SHOULDERS', 'BICEPS', 'TRICEPS', 'FOREARMS', 'QUADS', 'GLUTES',
   'HAMSTRINGS', 'CALVES', 'TRAPS', 'LOWER BACK', 'ABS', 'SKILLS'];

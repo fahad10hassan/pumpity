@@ -4,8 +4,9 @@ import subprocess, time, json, sys
 from playwright.sync_api import sync_playwright
 
 import os
+import testsite
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-srv = subprocess.Popen(["python3", "-m", "http.server", "8766", "--directory", ROOT + "/dist"],
+srv = subprocess.Popen(["python3", "-m", "http.server", "8766", "--directory", testsite.make()],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1.0)
 fails, errors = [], []
@@ -44,7 +45,11 @@ try:
             pg = ctx.new_page()
             pg.on("pageerror", lambda e: errors.append("PAGEERROR " + str(e)))
             pg.on("dialog", lambda d: d.accept())
-            pg.goto("http://localhost:8766/"); pg.wait_for_selector(".ex")
+            pg.goto("http://localhost:8766/")
+            # Always work on Tuesday's plan, so the result does not depend on the day the test is run.
+            pg.wait_for_selector('[data-act="day"][data-id="tue"]')
+            pg.click('[data-act="day"][data-id="tue"]')
+            pg.wait_for_selector('.ex[data-item="incline-smith-bench"]')
             return pg
 
         # A: phone has data, cloud is empty

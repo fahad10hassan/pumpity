@@ -382,10 +382,11 @@ function cloudCardHTML() {
   if (c.status === 'loading') return '<p class="muted" style="margin:0">Connecting to Firebase…</p>';
   if (c.status === 'unreachable') {
     return '<p class="muted small" style="margin:0">Could not reach Firebase. Your data is safe on this phone and will upload later.</p>' +
-      '<div class="btn-row"><button class="btn" data-act="cloud-retry">Try again</button><button class="btn ghost bad" data-act="cloud-forget">Remove config</button></div>';
+      '<div class="btn-row"><button class="btn" data-act="cloud-retry">Try again</button>' + (FIREBASE_CONFIG ? '' : '<button class="btn ghost bad" data-act="cloud-forget">Remove config</button>') + '</div>';
   }
   if (c.status === 'signedout') {
-    return '<label class="fld" style="margin-top:0">Email<input class="in" id="au-email" type="email" autocomplete="username" autocapitalize="none"></label>' +
+    return '<p class="muted small" style="margin:0 0 10px">Sign in once. After that your data is backed up and follows you to any device.</p>' +
+      '<label class="fld" style="margin-top:0">Email<input class="in" id="au-email" type="email" autocomplete="username" autocapitalize="none"></label>' +
       '<label class="fld">Password<input class="in" id="au-pw" type="password" autocomplete="current-password"></label>' +
       '<div class="btn-row"><button class="btn pri" data-act="cloud-signin">Sign in</button><button class="btn" data-act="cloud-signup">Create account</button></div>' +
       '<div class="btn-row"><button class="btn ghost" data-act="cloud-google">Continue with Google</button><button class="btn ghost" data-act="cloud-reset">Forgot password</button></div>';

@@ -1,6 +1,7 @@
 __pycache__/
 *.zip
 test/shots/
+test/site/
 test/days.json
 test/import_block.txt
 .DS_Store

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pumpity 1.4. One hand-written file, no framework.
+<!-- Pumpity 1.5. One hand-written file, no framework.
      Order inside: styles, then the plan / PRs / form cards, then storage and sync, then the screens.
      Needs two small files next to it: sw.js (opens the app with no signal) and icon.png (home screen icon). -->
 <html lang="en">
@@ -258,12 +258,14 @@ pre.code{white-space:pre-wrap;word-break:break-word;background:var(--card2);bord
 /* ================= Pumpity: plan, PRs and form cards ================= */
 'use strict';
 
-const APP_VER = '1.4';
+const APP_VER = '1.5';
 const FB_VER = '12.17.1';
 
 /* To hard-wire cloud sync, replace null with your Firebase config object.
    Leaving it null is fine: you can paste the config in Settings instead. */
-const FIREBASE_CONFIG = null;
+/* Public web config of the Firebase project. It is not a password: every Firebase web page carries one.
+   The Firestore rules decide who can read or write. Keep this on one line (test/testsite.py looks for it). */
+const FIREBASE_CONFIG = { apiKey: "AIzaSyDPoxP0sEuvmP3kthVF0nmwgEfG7EWXizw", authDomain: "shred-7ea96.firebaseapp.com", projectId: "shred-7ea96", storageBucket: "shred-7ea96.firebasestorage.app", messagingSenderId: "334243385811", appId: "1:334243385811:web:29c7529a93edd9d1379f26" };
 
 const GROUPS = ['CHEST', 'LATS', 'SHOULDERS', 'BICEPS', 'TRICEPS', 'FOREARMS', 'QUADS', 'GLUTES',
   'HAMSTRINGS', 'CALVES', 'TRAPS', 'LOWER BACK', 'ABS', 'SKILLS'];
@@ -1592,10 +1594,11 @@ function cloudCardHTML() {
   if (c.status === 'loading') return '<p class="muted" style="margin:0">Connecting to Firebase…</p>';
   if (c.status === 'unreachable') {
     return '<p class="muted small" style="margin:0">Could not reach Firebase. Your data is safe on this phone and will upload later.</p>' +
-      '<div class="btn-row"><button class="btn" data-act="cloud-retry">Try again</button><button class="btn ghost bad" data-act="cloud-forget">Remove config</button></div>';
+      '<div class="btn-row"><button class="btn" data-act="cloud-retry">Try again</button>' + (FIREBASE_CONFIG ? '' : '<button class="btn ghost bad" data-act="cloud-forget">Remove config</button>') + '</div>';
   }
   if (c.status === 'signedout') {
-    return '<label class="fld" style="margin-top:0">Email<input class="in" id="au-email" type="email" autocomplete="username" autocapitalize="none"></label>' +
+    return '<p class="muted small" style="margin:0 0 10px">Sign in once. After that your data is backed up and follows you to any device.</p>' +
+      '<label class="fld" style="margin-top:0">Email<input class="in" id="au-email" type="email" autocomplete="username" autocapitalize="none"></label>' +
       '<label class="fld">Password<input class="in" id="au-pw" type="password" autocomplete="current-password"></label>' +
       '<div class="btn-row"><button class="btn pri" data-act="cloud-signin">Sign in</button><button class="btn" data-act="cloud-signup">Create account</button></div>' +
       '<div class="btn-row"><button class="btn ghost" data-act="cloud-google">Continue with Google</button><button class="btn ghost" data-act="cloud-reset">Forgot password</button></div>';

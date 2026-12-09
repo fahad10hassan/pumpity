@@ -2,11 +2,15 @@ import subprocess, time, json, sys
 from playwright.sync_api import sync_playwright
 
 import os
+import testsite
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = ROOT + "/test/shots/"
 os.makedirs(SHOTS, exist_ok=True)
-srv = subprocess.Popen(["python3", "-m", "http.server", "8765", "--directory", ROOT + "/dist"],
+# 8765: a copy of dist/ with the Firebase config switched off. 8767: the real build, for one soft-failure check.
+srv = subprocess.Popen(["python3", "-m", "http.server", "8765", "--directory", testsite.make()],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+srv2 = subprocess.Popen(["python3", "-m", "http.server", "8767", "--directory", ROOT + "/dist"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1.0)
 errors, fails = [], []
 
@@ -254,9 +258,27 @@ try:
               == "12000,11500,11000,10500,10000,9500,10500,9500,8000,15000")
         sw = pg.evaluate("navigator.serviceWorker.getRegistration().then(r => !!r)")
         check("service worker registered", sw)
+
+        # ---- the real build: the config is built in. It must reach the sign-in form, or fail softly with no network to Google.
+        pg2 = ctx.new_page()
+        pg2.on("pageerror", lambda e: errors.append("PAGEERROR " + str(e)))
+        pg2.goto("http://localhost:8767/")
+        pg2.wait_for_selector(".ex")
+        check("real build: config is built in", pg2.evaluate("FIREBASE_CONFIG && FIREBASE_CONFIG.projectId") == "shred-7ea96")
+        time.sleep(4)
+        st = pg2.evaluate("Cloud.status")
+        print("real build cloud status:", st, "|", pg2.evaluate("Cloud.err")[:100])
+        check("real build: sign-in form or soft failure", st in ("signedout", "unreachable", "loading"), st)
+        pg2.click('[data-act="settings"] >> nth=1')
+        card = pg2.inner_text("#cloud-card")
+        check("real build: no 'Remove config', app still works", "Remove config" not in card and pg2.locator(".srow").count() == 5, card)
+        pg2.click('[data-act="open-bk"]')
+        check("real build: no paste-by-hand link", pg2.locator('#sheet [data-act="open-fb"]').count() == 0)
+        pg2.screenshot(path=SHOTS + "12_real_build.png")
         b.close()
 finally:
     srv.terminate()
+    srv2.terminate()
 
 real = [e for e in errors if "gstatic" not in e and "ERR_" not in e and "Failed to load resource" not in e]
 print("console errors:", real if real else "none", "| network-only:", len(errors) - len(real))

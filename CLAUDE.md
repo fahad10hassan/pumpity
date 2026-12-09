@@ -8,6 +8,7 @@ Pumpity is Fahad's personal training app: an iPhone web app opened from the home
 - Fahad does not handle files. When he asks for a change, make it, test it, push it, and tell him in one or two lines what changed. Bump `APP_VER` in `src/data.js` on every release (it shows at the bottom of Settings).
 - Each production deploy costs Netlify credits, so batch small changes into one push.
 - After a push, check that https://pumpity.netlify.app/version.txt shows the new version (about a minute). `build.py` writes that file.
+- **This repository is public on purpose. Do not make it private.** On Netlify's Free and Personal plans a private repo blocks every deploy of a commit pushed by anyone but the owner ("Unrecognized Git contributor"). Retrying from the Netlify dashboard is blocked too.
 
 ## Layout
 - `src/shell.html`: page frame with `/*__CSS__*/` and `/*__JS__*/` placeholders.
@@ -21,7 +22,8 @@ Pumpity is Fahad's personal training app: an iPhone web app opened from the home
 - Records live in localStorage under the prefix `sg1:` (keep this prefix, or existing data disappears): `plan`, `settings`, `pr_<id>`, `ses_<date>`, `log_<date>`, `nt_<exercise>`.
 - With Firebase connected, each record is one Firestore document at `users/{uid}/gym/{key}`. Newest timestamp `t` wins. Built-in defaults are seeded with `t = 1` and are not uploaded until edited.
 - A changed default in `data.js` does not reach a phone that already has that record stored. To change his live plan, either he pastes a new week in Settings > Workout plan, or add a one-time migration.
-- Never put his personal numbers (weights, calories, steps) in this repository or in the app code. The site is public. Routine and PR defaults are fine.
+- Never put his personal numbers (weights, calories, steps) in this repository or in the app code, tests or example text. The site and the repository are public. Routine and PR defaults are fine.
+- `FIREBASE_CONFIG` in `src/data.js` is the public web config of his Firebase project `shred-7ea96` (shared with his older Shred app). It is not a secret. His data is protected by the Firestore rules, which must limit `users/{uid}/...` to the signed-in owner.
 
 ## How the screens should feel (his words, Dec 8)
 - As few boxes to fill as possible. If a box is on screen he feels he must fill it, so do not show optional ones.
@@ -34,7 +36,8 @@ Pumpity is Fahad's personal training app: an iPhone web app opened from the home
 ## Tests
 - `python3 test/run.py`: full walk through the app at iPhone size (needs Python Playwright and `/usr/bin/google-chrome`). The clock is fixed at Tue 8 Dec 2026, so it gives the same result on any day.
 - `python3 test/sync.py`: sync rules against a stand-in for Firestore.
-- Neither test talks to real Firebase or a real iPhone. Say so when reporting.
+- Both tests load `test/site`, a copy of `dist/` with the Firebase config switched off (`test/testsite.py`). `run.py` also opens the real build once, only to check it reaches the sign-in form or fails softly.
+- Neither test signs in to real Firebase or runs on a real iPhone. Say so when reporting.
 
 ## Writing for Fahad
 - Plain, simple English. Short. Steps numbered. No jargon without a one-line explanation.
