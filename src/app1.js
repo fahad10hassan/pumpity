@@ -212,7 +212,7 @@ function restFor(lib, reps) {
   const L = lib && LIB[lib];
   if (L && L.rest != null) return L.rest;
   if (/min/.test(reps) || reps === '') return 0;
-  return 60;
+  return 90;
 }
 function makeItem(day, body) {
   let name = body, sets = 1, reps = '', tip = '';
@@ -257,7 +257,7 @@ function getDay(id) { return plan().days.find(d => d.id === id) || { id: id, nam
 function saveDay(day) {
   const p = clone(plan());
   const days = DAY_ORDER.map(id => (id === day.id ? day : (p.days || []).find(d => d.id === id)) || { id: id, name: DAY_NAME[id], title: 'Rest', items: [] });
-  Store.put('plan', { days: days });
+  Store.put('plan', { days: days, rv: PLAN_RV });
 }
 function setsReps(it) {
   if (it.reps === '') return it.sets > 1 ? it.sets + ' sets' : '';
@@ -269,19 +269,34 @@ const histKey = it => it.lib || ('c-' + slug(it.name));
 /* ---------- sessions (ticks, weights, reps) ---------- */
 function ses(date) { return Store.get('ses_' + date); }
 function exState(date, dayId, itemId) { const s = ses(date); return (s && s.d && s.d[dayId] && s.d[dayId][itemId]) || null; }
+/* Sessions written by 1.6 or later carry v: 2. In those an exercise is finished only when it is locked (x: 1).
+   Older sessions have no lock, so there an exercise with every set ticked counts as finished. */
 function setExState(date, dayId, it, patch) {
   const s = clone(ses(date) || { d: {} });
   delete s.t;
-  s.d = s.d || {}; s.d[dayId] = s.d[dayId] || {};
+  s.d = s.d || {};
+  if (s.v !== 2) {
+    Object.keys(s.d).forEach(dId => Object.keys(s.d[dId] || {}).forEach(iid => {
+      const e = s.d[dId][iid];
+      if (e && e.s && e.s.length && e.s.every(Boolean)) e.x = 1;
+    }));
+    s.v = 2;
+  }
+  s.d[dayId] = s.d[dayId] || {};
   const cur = s.d[dayId][it.id] || { s: [] };
   Object.assign(cur, patch); cur.k = histKey(it); cur.n = it.name;
   s.d[dayId][it.id] = cur;
   Store.put('ses_' + date, s);
 }
 function doneCount(st, sets) { let n = 0; for (let i = 0; i < sets; i++) if (st && st.s && st.s[i]) n++; return n; }
+function exDone(date, dayId, it) {
+  const s = ses(date), st = exState(date, dayId, it.id);
+  if (!st) return false;
+  return (s && s.v === 2) ? !!st.x : doneCount(st, it.sets) >= it.sets;
+}
 function dayProgress(date, day) {
   let done = 0;
-  day.items.forEach(it => { if (doneCount(exState(date, day.id, it.id), it.sets) >= it.sets) done++; });
+  day.items.forEach(it => { if (exDone(date, day.id, it)) done++; });
   return { done: done, total: day.items.length };
 }
 function lastFor(key, before) {
@@ -316,7 +331,10 @@ function prSave(id, patch) {
   Object.assign(cur, patch);
   if (patch.v !== undefined && String(patch.v) !== String(old || '')) {
     cur.d = todayKey();
-    cur.h = (cur.h || []).concat([{ d: cur.d, v: String(patch.v) }]).slice(-40);
+    /* A second change on the same day is a correction: it replaces that day's entry instead of adding one. */
+    const h = (cur.h || []).slice();
+    if (h.length && h[h.length - 1].d === cur.d) h.pop();
+    cur.h = h.concat([{ d: cur.d, v: String(patch.v) }]).slice(-40);
   }
   Store.put('pr_' + id, cur);
 }
@@ -412,4 +430,50 @@ function checkinText(date) {
   const prs = prList().filter(p => p.d && p.d >= st.days[0] && p.d <= st.days[6] && p.v);
   if (prs.length) L.push('PRs updated: ' + prs.map(p => p.name + ' ' + p.v).join(', '));
   return L.join('\n');
+}
+
+/* ---------- feedback notes for Claude ---------- */
+function fbItems() { const r = Store.get('fb'); return (r && r.items) || []; }
+function fbAdd(text, ex) {
+  const items = fbItems().slice();
+  items.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), x: text, ex: ex || '' });
+  Store.put('fb', { items: items });
+}
+function fbDel(id) { Store.put('fb', { items: fbItems().filter(i => i.id !== id) }); }
+function fbClear(ref) {
+  const items = fbItems(), keep = items.filter(i => i.t > ref);
+  if (keep.length !== items.length) Store.put('fb', { items: keep });
+  return items.length - keep.length;
+}
+function fbText() {
+  const items = fbItems();
+  if (!items.length) return '';
+  const ref = Math.max.apply(null, items.map(i => i.t));
+  return 'Pumpity feedback: ' + items.length + ' note' + (items.length > 1 ? 's' : '') + ' (app ' + APP_VER + ', ref ' + ref + ')\n' +
+    items.map((i, n) => (n + 1) + '. ' + (i.ex ? '[' + i.ex + '] ' : '') + i.x).join('\n');
+}
+
+/* ---------- one-time updates of data already stored on a device ---------- */
+const PLAN_RV = 2;
+/* Rest times before 1.6. A stored rest is only raised when it still equals the old built-in value, so his own edits stay. */
+const OLD_REST = { 'pullup-weighted': 150, 'pulldown-heavy': 150, 'incline-smith': 150, 'shoulder-press': 120, 'dips': 90, 'wrist-curl': 45,
+  'wrist-curl-rev': 45, 'hack-squat': 150, 'shoulder-squat': 90, 'calf-raise': 45, 'reverse-crunch': 45, 'pallof': 45, 'dead-hang': 60 };
+function migrate() {
+  const p = Store.get('plan');
+  if (p && p.days && p.rv !== PLAN_RV) {
+    const days = clone(p.days);
+    days.forEach(day => (day.items || []).forEach(it => {
+      const L = it.lib && LIB[it.lib];
+      if (L && L.rest) { if (it.rest === (OLD_REST[it.lib] || 60)) it.rest = L.rest; }
+      else if (!L && it.rest === 60 && restFor(null, it.reps)) it.rest = restFor(null, it.reps);
+    }));
+    Store.put('plan', { days: days, rv: PLAN_RV });
+  }
+  /* The per-exercise note box is gone: what was typed there becomes a feedback note. */
+  Store.keys('nt_').forEach(k => {
+    const r = Store.get(k), txt = r && r.v != null ? String(r.v).trim() : '';
+    if (txt) { const id = k.slice(3); fbAdd(txt, (LIB[id] && LIB[id].n) || id); }
+    Store.remove(k);
+  });
+  return FB_DONE ? fbClear(FB_DONE) : 0;
 }

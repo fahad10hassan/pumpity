@@ -1,11 +1,14 @@
 /* ================= Pumpity: plan, PRs and form cards ================= */
 'use strict';
 
-const APP_VER = '1.5';
+const APP_VER = '1.6';
 const FB_VER = '12.17.1';
 
 /* To hard-wire cloud sync, replace null with your Firebase config object.
    Leaving it null is fine: you can paste the config in Settings instead. */
+/* Feedback notes he wrote in the app are removed once Claude has handled them.
+   When he pastes his notes, the first line carries "ref <number>". After doing them, put that number here. */
+const FB_DONE = 0;
 /* Public web config of the Firebase project. It is not a password: every Firebase web page carries one.
    The Firestore rules decide who can read or write. Keep this on one line (test/testsite.py looks for it). */
 const FIREBASE_CONFIG = { apiKey: "AIzaSyDPoxP0sEuvmP3kthVF0nmwgEfG7EWXizw", authDomain: "shred-7ea96.firebaseapp.com", projectId: "shred-7ea96", storageBucket: "shred-7ea96.firebasestorage.app", messagingSenderId: "334243385811", appId: "1:334243385811:web:29c7529a93edd9d1379f26" };
@@ -155,7 +158,7 @@ const DEFAULT_PRS = [
 const LIB = {
   'pullup-weighted': {
     n: 'Weighted pull-up', a: ['pull-up', 'pull up', 'pull-ups', 'weighted pull-ups', 'weighted pullup'],
-    pr: 'weighted-pullup', rest: 150, f: {
+    pr: 'weighted-pullup', rest: 180, f: {
       h: 'Dead hang, elbows to back pockets, chin over, slow down.',
       s: ['Belt on your hips, plate hanging between your legs.', 'Grip just wider than your shoulders, thumbs around the bar.', 'Start every rep from straight arms, shoulders pulled down.'],
       d: ['Drive your elbows down toward your back pockets.', 'Get your chin clearly over the bar.', 'Lower for 2 to 3 seconds to straight arms.'],
@@ -174,7 +177,7 @@ const LIB = {
   },
   'tbar-row': {
     n: 'Chest-supported T-bar row', a: ['chest-supported t-bar row (neutral)', 't-bar row'],
-    pr: 'tbar-row', f: {
+    pr: 'tbar-row', rest: 120, f: {
       h: 'Chest on the pad, elbows to your hips.',
       s: ['Set the pad so your arms reach a full stretch at the bottom.', 'Feet planted, chest glued to the pad.'],
       d: ['Pull your elbows back and down toward your hips, close to your sides.', 'Squeeze for 1 second at the top.', 'Lower slowly and let your shoulder blades spread.'],
@@ -183,7 +186,7 @@ const LIB = {
   },
   'cable-row': {
     n: 'Neutral grip cable row', a: ['cable row', 'seated cable row'],
-    pr: 'cable-row', f: {
+    pr: 'cable-row', rest: 120, f: {
       h: 'Sit tall, handle to your navel.',
       s: ['Sit tall with your knees slightly bent.', 'Start with your arms long and shoulders reaching forward.'],
       d: ['Pull the handle to your lower stomach.', 'Elbows brush your sides.', 'Squeeze for 1 second, then return slowly to a full stretch.'],
@@ -192,7 +195,7 @@ const LIB = {
   },
   'pulldown-close': {
     n: 'Lat pulldown (close-neutral)', a: ['close-neutral pulldown', 'close grip pulldown'],
-    pr: 'pulldown-close', f: {
+    pr: 'pulldown-close', rest: 120, f: {
       h: 'Elbows to your ribs, chest to the handle.',
       s: ['Thigh pad tight.', 'Lean back slightly.', 'Start from a full stretch overhead.'],
       d: ['Pull your elbows down in front of you to your ribs.', 'Lift your chest to meet the handle.', 'Take 2 to 3 seconds back up to a full stretch.'],
@@ -201,7 +204,7 @@ const LIB = {
   },
   'straight-arm': {
     n: 'Straight-arm cable pulldown', a: ['straight arm pull down (rope)', 'straight-arm pulldown', 'straight arm pulldown', 'straight arm pull down'],
-    pr: 'straight-arm', f: {
+    pr: 'straight-arm', rest: 75, f: {
       h: 'Long arms, sweep to your pockets.',
       s: ['Rope on the high pulley.', 'Step back and lean forward about 30 degrees.', 'Arms long with a soft bend in the elbows.'],
       d: ['Sweep your hands in an arc down to your thighs.', 'Squeeze your lats for 1 second at the hips.', 'Go back up slowly until your lats stretch.'],
@@ -210,7 +213,7 @@ const LIB = {
     }
   },
   'reverse-pec-deck': {
-    n: 'Reverse pec deck', a: ['reverse pec dec'], pr: 'reverse-pec-deck', f: {
+    n: 'Reverse pec deck', a: ['reverse pec dec'], pr: 'reverse-pec-deck', rest: 75, f: {
       h: 'Reach wide, not back.',
       s: ['Seat height so the handles are level with your shoulders.', 'Chest on the pad, soft elbows.'],
       d: ['Sweep your arms out wide in an arc.', 'Stop when your hands are in line with your shoulders.', 'Return slowly.'],
@@ -218,7 +221,7 @@ const LIB = {
     }
   },
   'lateral-machine': {
-    n: 'Lateral raise machine', a: [], pr: 'lateral-machine', f: {
+    n: 'Lateral raise machine', a: [], pr: 'lateral-machine', rest: 75, f: {
       h: 'Lead with your elbows, shoulders stay down.',
       s: ['Seat height so your shoulder lines up with the machine pivot.', 'Pads on the outside of your arms.', 'Chest up, shoulders down.'],
       d: ['Push out with your elbows up to shoulder height.', 'Pause for 1 second at the top.', 'Take 2 to 3 seconds down and do not rest at the bottom.'],
@@ -226,7 +229,7 @@ const LIB = {
     }
   },
   'camber-curl': {
-    n: 'Camber curl machine', a: ['camber curl'], pr: 'camber-curl', f: {
+    n: 'Camber curl machine', a: ['camber curl'], pr: 'camber-curl', rest: 75, f: {
       h: 'Arms glued to the pad, slow on the way down.',
       s: ['Seat so your armpits sit at the top of the pad.', 'Upper arms flat on the pad, wrists straight.'],
       d: ['Curl to a full squeeze and hold 1 second.', 'Lower for 2 to 3 seconds to almost straight.'],
@@ -234,7 +237,7 @@ const LIB = {
     }
   },
   'db-incline-curl': {
-    n: 'Dumbbell incline curl', a: ['db incline curl', 'incline dumbbell curl'], pr: 'db-incline-curl', f: {
+    n: 'Dumbbell incline curl', a: ['db incline curl', 'incline dumbbell curl'], pr: 'db-incline-curl', rest: 75, f: {
       h: 'Elbows stay back, stretch at the bottom.',
       s: ['Bench at 45 to 60 degrees.', 'Sit back and let your arms hang straight down, palms forward.'],
       d: ['Curl without letting your elbows move forward.', 'Squeeze at the top.', 'Lower for 2 to 3 seconds to a full stretch.'],
@@ -243,7 +246,7 @@ const LIB = {
     }
   },
   'db-shrug': {
-    n: 'Dumbbell shrug', a: ['dumbbell shrugs', 'db shrug'], pr: 'db-shrug', f: {
+    n: 'Dumbbell shrug', a: ['dumbbell shrugs', 'db shrug'], pr: 'db-shrug', rest: 75, f: {
       h: 'Shoulders to ears, pause, slow down.',
       s: ['Stand tall, arms straight.', '5 reps with the dumbbells in front of your thighs, 5 at your sides, 5 slightly behind.'],
       d: ['Shrug straight up toward your ears.', 'Pause for 1 second at the top.', 'Lower slowly to a full stretch.'],
@@ -252,7 +255,7 @@ const LIB = {
   },
   'incline-smith': {
     n: 'Incline Smith bench', a: ['incline smith bench (new machine)', 'incline smith press'],
-    pr: 'incline-smith', rest: 150, f: {
+    pr: 'incline-smith', rest: 180, f: {
       h: 'Chest up, blades in back pockets, elbows at 45, bar to the collarbone.',
       s: ['Bench at 30 degrees, not 45.', 'Shoulder blades squeezed back and down.', 'Wrists straight, knuckles up.'],
       d: ['Elbows about 45 degrees from your body.', 'Lower for 2 to 3 seconds to just below your collarbone.', 'Press up and stop just short of locking out.'],
@@ -263,7 +266,7 @@ const LIB = {
   },
   'incline-press': {
     n: 'Incline chest press machine', a: ['iso-lateral incline press (spirit)', 'iso-lateral incline press', 'incline chest press'],
-    pr: 'iso-incline', f: {
+    pr: 'iso-incline', rest: 120, f: {
       h: 'Chest up, press up and in.',
       s: ['Seat height so the handles start level with your upper chest.', 'Shoulder blades back and down.', 'Wrists stacked over your forearms.'],
       d: ['Press up and slightly in.', 'Elbows about 45 degrees from your body.', 'Lower for 2 to 3 seconds to a comfortable stretch.'],
@@ -272,7 +275,7 @@ const LIB = {
     }
   },
   'chest-press': {
-    n: 'Chest press (vertical) machine', a: ['chest press machine'], pr: 'chest-press-vertical', f: {
+    n: 'Chest press (vertical) machine', a: ['chest press machine'], pr: 'chest-press-vertical', rest: 120, f: {
       h: 'Blades back, press, do not lock out.',
       s: ['Seat height so the handles are level with your mid chest.', 'Shoulder blades back and down.'],
       d: ['Press until your arms are almost straight.', 'Lower for 2 to 3 seconds.'],
@@ -280,7 +283,7 @@ const LIB = {
     }
   },
   'pec-deck': {
-    n: 'Pec deck fly', a: ['pec dec fly', 'pec deck', 'pec dec fly (squeeze 2s)'], pr: 'pec-deck-squeeze', f: {
+    n: 'Pec deck fly', a: ['pec dec fly', 'pec deck', 'pec dec fly (squeeze 2s)'], pr: 'pec-deck-squeeze', rest: 75, f: {
       h: 'Hug the tree, squeeze for 2.',
       s: ['Seat height so your hands are level with your chest.', 'Shoulder blades back, chest up.', 'Set the start so the stretch is comfortable.'],
       d: ['Bring your arms together in an arc with a slight elbow bend.', 'Squeeze for 2 seconds with your hands together.', 'Open slowly and stop when your hands are in line with your chest.'],
@@ -289,7 +292,7 @@ const LIB = {
     }
   },
   'shoulder-press': {
-    n: 'Shoulder press machine', a: [], pr: 'shoulder-press', rest: 120, f: {
+    n: 'Shoulder press machine', a: [], pr: 'shoulder-press', rest: 150, f: {
       h: 'Elbows under wrists, ribs down, stop at your ears.',
       s: ['Seat height so the handles start level with your ears.', 'Back flat on the pad, ribs down.', 'Elbows slightly in front of your body, not flared straight out.'],
       d: ['Press up and stop just short of locking out.', 'Lower for 2 to 3 seconds to ear level.', 'Keep your shoulders down.'],
@@ -298,7 +301,7 @@ const LIB = {
     }
   },
   'cable-lateral': {
-    n: 'Cable lateral raise', a: [], pr: 'cable-lateral', f: {
+    n: 'Cable lateral raise', a: [], pr: 'cable-lateral', rest: 75, f: {
       h: 'Lean away, elbow leads, stop at shoulder height.',
       s: ['Pulley at the bottom.', 'Stand side-on and lean slightly away, holding the frame.'],
       d: ['Raise your arm out to the side and slightly forward.', 'Lead with your elbow up to shoulder height.', 'Take 2 to 3 seconds down and let the cable pull your arm across.'],
@@ -307,7 +310,7 @@ const LIB = {
     }
   },
   'dips': {
-    n: 'Dips', a: ['dip', 'weighted dips', 'bodyweight dips'], pr: 'dips-added', rest: 90, f: {
+    n: 'Dips', a: ['dip', 'weighted dips', 'bodyweight dips'], pr: 'dips-added', rest: 120, f: {
       h: 'Long neck, 90 degrees, lock out.',
       s: ['Use the narrower bars.', 'Arms locked, shoulders pushed down away from your ears, chest proud.'],
       d: ['Lower for 2 to 3 seconds until your upper arms are level with the floor.', 'Elbows point back.', 'Push down into the bars and lock out fully.', 'Upright body for triceps. Lean forward 20 to 30 degrees for chest.'],
@@ -318,7 +321,7 @@ const LIB = {
   },
   'cross-body-tri': {
     n: 'Cross-body cable tricep extension', a: ['cross-body triceps extension', 'cross body cable triceps extension'],
-    pr: 'cross-body-tri', f: {
+    pr: 'cross-body-tri', rest: 75, f: {
       h: 'Elbow pinned, push down and out.',
       s: ['Pulley at head height.', 'Hold the opposite cable. Right hand takes the left cable.', 'Upper arm pinned at your side.'],
       d: ['Straighten your arm down and out to the side.', 'Squeeze for 1 second.', 'Return until your forearm crosses your body.'],
@@ -327,7 +330,7 @@ const LIB = {
   },
   'overhead-tri': {
     n: 'V-handle overhead tricep extension', a: ['overhead tricep extension', 'v-handle overhead triceps extension'],
-    pr: 'overhead-tri', f: {
+    pr: 'overhead-tri', rest: 75, f: {
       h: 'Elbows frozen, deep stretch, reach long.',
       s: ['Face away from the stack in a split stance.', 'Elbows up beside your head, pointing forward.'],
       d: ['Straighten your arms fully.', 'Lower slowly until you feel a deep stretch behind your head.', 'Elbows stay in the same place.'],
@@ -335,7 +338,7 @@ const LIB = {
     }
   },
   'cable-crunch': {
-    n: 'Cable crunch (heavy)', a: ['cable crunch'], pr: 'cable-crunch', f: {
+    n: 'Cable crunch (heavy)', a: ['cable crunch'], pr: 'cable-crunch', rest: 75, f: {
       h: 'Hips still, ribs to hips, round your back.',
       s: ['Kneel under the high pulley with the rope or harness behind your head.', 'Hips stay over your knees.'],
       d: ['Curl your ribs down toward your hips.', 'Breathe out hard at the bottom and squeeze for 1 second.', 'Come up slowly until your abs stretch.'],
@@ -343,7 +346,7 @@ const LIB = {
     }
   },
   'wrist-curl': {
-    n: 'Wrist curl machine', a: ['wrist curl', 'wrist curls'], pr: 'wrist-curl', rest: 45, f: {
+    n: 'Wrist curl machine', a: ['wrist curl', 'wrist curls'], pr: 'wrist-curl', rest: 60, f: {
       h: 'Light, full range, slow.',
       s: ['Forearms flat on the pad.'],
       d: ['Full range, 2 seconds each way.', 'High reps, strict.'],
@@ -352,7 +355,7 @@ const LIB = {
     }
   },
   'wrist-curl-rev': {
-    n: 'Wrist curl machine (reverse)', a: ['reverse wrist curl'], pr: 'wrist-curl-rev', rest: 45, f: {
+    n: 'Wrist curl machine (reverse)', a: ['reverse wrist curl'], pr: 'wrist-curl-rev', rest: 60, f: {
       h: 'Light, full range, slow.',
       s: ['Forearms flat on the pad, palms down.'],
       d: ['Lift the back of your hands as high as they go.', '2 seconds each way.'],
@@ -361,7 +364,7 @@ const LIB = {
     }
   },
   'hack-squat': {
-    n: 'Hack squat machine', a: ['hack squat'], pr: 'hack-squat', rest: 150, f: {
+    n: 'Hack squat machine', a: ['hack squat'], pr: 'hack-squat', rest: 180, f: {
       h: 'Heels down, hips on the pad, deep and slow.',
       s: ['Feet shoulder-width, toes slightly out.', 'Back and hips flat against the pad.', 'Brace before each rep.'],
       d: ['Lower for 2 to 3 seconds as deep as you can with your heels down.', 'Knees travel forward over your toes.', 'Drive through the middle of your foot.', 'Stop just short of locking your knees.'],
@@ -369,7 +372,7 @@ const LIB = {
     }
   },
   'leg-press': {
-    n: 'Leg press (quad focus)', a: ['leg press'], pr: 'leg-press', f: {
+    n: 'Leg press (quad focus)', a: ['leg press'], pr: 'leg-press', rest: 150, f: {
       h: 'Feet low, hips down, go deep.',
       s: ['Feet low on the platform, shoulder-width.', 'Hips and lower back pressed into the seat.'],
       d: ['Lower slowly until your knees are deep toward your chest.', 'Push through the middle of your foot.', 'Stop just short of locking your knees.'],
@@ -377,7 +380,7 @@ const LIB = {
     }
   },
   'leg-ext': {
-    n: 'Leg extension', a: ['leg extension (squeeze)'], pr: 'leg-ext', f: {
+    n: 'Leg extension', a: ['leg extension (squeeze)'], pr: 'leg-ext', rest: 90, f: {
       h: 'Kick, squeeze for 1, slow down.',
       s: ['Back pad set so your knee lines up with the machine pivot.', 'Pad on your lower shin.', 'Hold the handles and keep your hips down.'],
       d: ['Straighten fully and squeeze for 1 second.', 'Lower for 2 to 3 seconds all the way.'],
@@ -385,7 +388,7 @@ const LIB = {
     }
   },
   'leg-curl': {
-    n: 'Lying leg curl', a: [], pr: 'leg-curl', f: {
+    n: 'Lying leg curl', a: [], pr: 'leg-curl', rest: 90, f: {
       h: 'Hips down, heels to glutes, 3 seconds down.',
       s: ['Knees just off the edge of the pad, in line with the pivot.', 'Pad on your lower calf.', 'Hips pressed into the bench.'],
       d: ['Curl your heels to your glutes.', 'Squeeze for 1 second.', 'Lower for 3 seconds to a full stretch.'],
@@ -393,7 +396,7 @@ const LIB = {
     }
   },
   'shoulder-squat': {
-    n: 'Shoulder-supported squat machine', a: [], pr: 'shoulder-squat', rest: 90, f: {
+    n: 'Shoulder-supported squat machine', a: [], pr: 'shoulder-squat', rest: 120, f: {
       h: 'Sit back, go deep, drive through your heels.',
       s: ['Shoulders under the pads.', 'Feet slightly forward and a bit wider than your shoulders, toes out.', 'Brace before each rep.'],
       d: ['Sit your hips back and down, deep.', 'Keep your whole foot down.', 'Squeeze your glutes at the top.'],
@@ -401,7 +404,7 @@ const LIB = {
     }
   },
   'calf-raise': {
-    n: 'Standing calf raise', a: [], pr: 'calf-raise', rest: 45, f: {
+    n: 'Standing calf raise', a: [], pr: 'calf-raise', rest: 60, f: {
       h: 'Pause in the stretch, up on the big toe.',
       s: ['Balls of your feet on the edge, heels free.', 'Knees straight.'],
       d: ['Lower to a full stretch and pause 1 to 2 seconds.', 'Rise as high as you can onto your big toe.', 'Pause for 1 second at the top.'],
@@ -409,7 +412,7 @@ const LIB = {
     }
   },
   'reverse-crunch': {
-    n: 'Reverse crunch (bench)', a: ['reverse crunch'], pr: 'reverse-crunch', rest: 45, f: {
+    n: 'Reverse crunch (bench)', a: ['reverse crunch'], pr: 'reverse-crunch', rest: 60, f: {
       h: 'Curl your hips up, do not swing your legs.',
       s: ['Lie on the bench and hold it behind your head.', 'Knees bent, thighs vertical.'],
       d: ['Curl your hips off the bench, knees toward your chest.', 'Hold for 1 second at the top.', 'Lower slowly until your lower back touches down.'],
@@ -425,7 +428,7 @@ const LIB = {
     }
   },
   'back-ext': {
-    n: 'Back extension', a: [], pr: 'back-ext', f: {
+    n: 'Back extension', a: [], pr: 'back-ext', rest: 75, f: {
       h: 'Straight line at the top, no higher.',
       s: ['Pad just below your hip crease so you can bend at the hips.', 'Hold the plate at your chest.'],
       d: ['Bend down with a flat back.', 'Come up until your body is one straight line.', 'Squeeze your glutes at the top.'],
@@ -433,7 +436,7 @@ const LIB = {
     }
   },
   'front-raise': {
-    n: 'Barbell front raise', a: [], pr: 'front-raise-ss', f: {
+    n: 'Barbell front raise', a: [], pr: 'front-raise-ss', rest: 75, f: {
       h: 'Ribs down, raise to eye level, slow down.',
       s: ['Stand tall, overhand grip at shoulder width.', 'Soft elbows, ribs down.'],
       d: ['Raise the bar to eye level.', 'Lower for 2 to 3 seconds.'],
@@ -442,7 +445,7 @@ const LIB = {
     }
   },
   'upright-under': {
-    n: 'Underhand barbell upright row', a: [], pr: 'front-raise-ss', f: {
+    n: 'Underhand barbell upright row', a: [], pr: 'front-raise-ss', rest: 75, f: {
       h: 'Bar close, stop at your chest.',
       s: ['Stand tall, underhand grip at shoulder width.'],
       d: ['Pull the bar up close to your body to lower-chest height.', 'Keep your shoulders down.', 'Lower for 2 to 3 seconds.'],
@@ -451,7 +454,7 @@ const LIB = {
     }
   },
   'upright-wide': {
-    n: 'Wide-grip barbell upright row', a: [], pr: 'front-raise-ss', f: {
+    n: 'Wide-grip barbell upright row', a: [], pr: 'front-raise-ss', rest: 75, f: {
       h: 'Wide grip, elbows to shoulder height, no higher.',
       s: ['Overhand grip, about one and a half times shoulder width.'],
       d: ['Lead with your elbows out to the sides.', 'Stop when your elbows reach shoulder height.', 'Lower slowly.'],
@@ -460,7 +463,7 @@ const LIB = {
     }
   },
   'db-lateral': {
-    n: 'Dumbbell lateral raise', a: [], pr: 'db-lateral', f: {
+    n: 'Dumbbell lateral raise', a: [], pr: 'db-lateral', rest: 75, f: {
       h: 'Out and slightly forward, elbows lead.',
       s: ['Stand tall with soft elbows.'],
       d: ['Raise out and slightly in front of your body to shoulder height.', 'Lead with your elbows.', 'Take 2 to 3 seconds down.'],
@@ -468,7 +471,7 @@ const LIB = {
     }
   },
   'rear-delt-fly': {
-    n: 'Bent-over DB rear delt fly', a: ['bent-over rear delt fly', 'rear delt fly'], f: {
+    n: 'Bent-over DB rear delt fly', a: ['bent-over rear delt fly', 'rear delt fly'], rest: 75, f: {
       h: 'Wide arc, reach for the walls.',
       s: ['Bend over until your body is nearly level with the floor.', 'Arms hang down, light dumbbells.'],
       d: ['Sweep your arms out wide, in line with your shoulders.', 'Pause, then lower slowly.'],
@@ -476,7 +479,7 @@ const LIB = {
     }
   },
   'hammer-curl': {
-    n: 'Dumbbell incline hammer curl', a: ['incline hammer curl'], pr: 'hammer-curl', f: {
+    n: 'Dumbbell incline hammer curl', a: ['incline hammer curl'], pr: 'hammer-curl', rest: 75, f: {
       h: 'Thumbs up, elbows back.',
       s: ['Bench at 45 to 60 degrees.', 'Arms hang straight down, palms facing each other.'],
       d: ['Curl with your thumbs up.', 'Squeeze at the top.', 'Lower for 2 to 3 seconds to a full stretch.'],
@@ -484,7 +487,7 @@ const LIB = {
     }
   },
   'smith-shrug': {
-    n: 'Smith machine shrug', a: [], pr: 'smith-shrug', f: {
+    n: 'Smith machine shrug', a: [], pr: 'smith-shrug', rest: 90, f: {
       h: 'Ears, pause, stretch.',
       s: ['Bar at mid thigh, grip just outside your legs.', 'Stand tall.'],
       d: ['Shrug straight up toward your ears.', 'Pause for 1 second.', 'Lower slowly to a full stretch.'],
@@ -492,7 +495,7 @@ const LIB = {
     }
   },
   'pushdown-bar': {
-    n: 'Straight bar pushdown', a: [], pr: 'pushdown-bar', f: {
+    n: 'Straight bar pushdown', a: [], pr: 'pushdown-bar', rest: 75, f: {
       h: 'Elbows pinned, lock out.',
       s: ['Stand close with a slight forward lean.', 'Elbows pinned at your sides.'],
       d: ['Push down to a full lockout and squeeze for 1 second.', 'Come up slowly until your hands reach chest height.'],
@@ -501,7 +504,7 @@ const LIB = {
     }
   },
   'pushdown-single': {
-    n: 'Single-arm cable pushdown', a: ['single arm cable pull down', 'single-arm pushdown'], pr: 'pushdown-single', f: {
+    n: 'Single-arm cable pushdown', a: ['single arm cable pull down', 'single-arm pushdown'], pr: 'pushdown-single', rest: 60, f: {
       h: 'Elbow frozen, lock out, squeeze.',
       s: ['High pulley, elbow pinned at your side.'],
       d: ['Push down to a full lockout and squeeze.', 'Return slowly to a full bend.'],
@@ -509,7 +512,7 @@ const LIB = {
     }
   },
   'hanging-leg-raise': {
-    n: 'Hanging leg raise', a: [], pr: 'hanging-leg-raise', f: {
+    n: 'Hanging leg raise', a: [], pr: 'hanging-leg-raise', rest: 75, f: {
       h: 'Curl your hips up, kill the swing.',
       s: ['Hang with your shoulders pulled down.', 'Tuck your tailbone slightly.'],
       d: ['Curl your hips up toward your ribs as your legs rise.', 'Lower for 2 to 3 seconds with no swing.'],
@@ -518,7 +521,7 @@ const LIB = {
     }
   },
   'dead-hang': {
-    n: 'Dead hang', a: ['dead hangs'], pr: 'dead-hang', rest: 60, f: {
+    n: 'Dead hang', a: ['dead hangs'], pr: 'dead-hang', rest: 90, f: {
       h: 'Long arms, shoulders down, stop before you have to.',
       s: ['Overhand grip at shoulder width, thumbs around the bar.'],
       d: ['Pull your shoulders slightly down, away from your ears.', 'Ribs down, legs still, keep breathing.', 'Stop about 10 seconds before you would have to let go.'],

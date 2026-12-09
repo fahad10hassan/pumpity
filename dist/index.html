@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pumpity 1.5. One hand-written file, no framework.
+<!-- Pumpity 1.6. One hand-written file, no framework.
      Order inside: styles, then the plan / PRs / form cards, then storage and sync, then the screens.
      Needs two small files next to it: sw.js (opens the app with no signal) and icon.png (home screen icon). -->
 <html lang="en">
@@ -80,6 +80,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .in:focus{border-color:var(--acc)}
 .in::placeholder{color:var(--dim)}
 textarea.in{min-height:120px;font-size:15px;line-height:1.4;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+textarea.in.plain{font-family:inherit;font-size:16px;line-height:1.45}
 select.in{-webkit-appearance:none;appearance:none}
 .fld{display:block;margin:10px 0 0;font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
 .fld .in{margin-top:6px;text-transform:none;letter-spacing:0;font-weight:500}
@@ -116,6 +117,18 @@ select.in{-webkit-appearance:none;appearance:none}
 .tick{flex:none;width:46px;height:46px;border-radius:15px;border:2px solid var(--line);color:#2B313B;display:flex;align-items:center;justify-content:center;background:var(--card2)}
 .tick svg{width:26px;height:26px;stroke-width:3}
 .tick.on{background:var(--ok);border-color:var(--ok);color:#06150D}
+.tick.ready{width:auto;padding:0 14px;background:var(--acc);border-color:var(--acc);color:#1A0B03;font-weight:800;font-size:15.5px}
+.ex.cur{border-color:rgba(255,106,43,.6)}
+.ex.locked{padding-top:11px;padding-bottom:11px}
+.ex.locked .ex-name{font-size:16px;color:var(--mute)}
+.ex.locked .tick{width:40px;height:40px;border-radius:13px}
+.ex.locked .tick svg{width:22px;height:22px}
+.pr-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.pr-line .link{margin-top:0}
+.fb-h{font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:22px 0 4px}
+.fb-item{display:flex;gap:10px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line)}
+.fb-meta{font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.fb-x{font-size:15px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
 .ex-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 0 30px}
 .sets{display:flex;gap:8px;flex-wrap:wrap}
 .set{width:46px;height:40px;border-radius:12px;border:1.5px solid var(--line);background:var(--card2);color:var(--mute);font-weight:700;font-size:15.5px;display:flex;align-items:center;justify-content:center}
@@ -258,11 +271,14 @@ pre.code{white-space:pre-wrap;word-break:break-word;background:var(--card2);bord
 /* ================= Pumpity: plan, PRs and form cards ================= */
 'use strict';
 
-const APP_VER = '1.5';
+const APP_VER = '1.6';
 const FB_VER = '12.17.1';
 
 /* To hard-wire cloud sync, replace null with your Firebase config object.
    Leaving it null is fine: you can paste the config in Settings instead. */
+/* Feedback notes he wrote in the app are removed once Claude has handled them.
+   When he pastes his notes, the first line carries "ref <number>". After doing them, put that number here. */
+const FB_DONE = 0;
 /* Public web config of the Firebase project. It is not a password: every Firebase web page carries one.
    The Firestore rules decide who can read or write. Keep this on one line (test/testsite.py looks for it). */
 const FIREBASE_CONFIG = { apiKey: "AIzaSyDPoxP0sEuvmP3kthVF0nmwgEfG7EWXizw", authDomain: "shred-7ea96.firebaseapp.com", projectId: "shred-7ea96", storageBucket: "shred-7ea96.firebasestorage.app", messagingSenderId: "334243385811", appId: "1:334243385811:web:29c7529a93edd9d1379f26" };
@@ -412,7 +428,7 @@ const DEFAULT_PRS = [
 const LIB = {
   'pullup-weighted': {
     n: 'Weighted pull-up', a: ['pull-up', 'pull up', 'pull-ups', 'weighted pull-ups', 'weighted pullup'],
-    pr: 'weighted-pullup', rest: 150, f: {
+    pr: 'weighted-pullup', rest: 180, f: {
       h: 'Dead hang, elbows to back pockets, chin over, slow down.',
       s: ['Belt on your hips, plate hanging between your legs.', 'Grip just wider than your shoulders, thumbs around the bar.', 'Start every rep from straight arms, shoulders pulled down.'],
       d: ['Drive your elbows down toward your back pockets.', 'Get your chin clearly over the bar.', 'Lower for 2 to 3 seconds to straight arms.'],
@@ -431,7 +447,7 @@ const LIB = {
   },
   'tbar-row': {
     n: 'Chest-supported T-bar row', a: ['chest-supported t-bar row (neutral)', 't-bar row'],
-    pr: 'tbar-row', f: {
+    pr: 'tbar-row', rest: 120, f: {
       h: 'Chest on the pad, elbows to your hips.',
       s: ['Set the pad so your arms reach a full stretch at the bottom.', 'Feet planted, chest glued to the pad.'],
       d: ['Pull your elbows back and down toward your hips, close to your sides.', 'Squeeze for 1 second at the top.', 'Lower slowly and let your shoulder blades spread.'],
@@ -440,7 +456,7 @@ const LIB = {
   },
   'cable-row': {
     n: 'Neutral grip cable row', a: ['cable row', 'seated cable row'],
-    pr: 'cable-row', f: {
+    pr: 'cable-row', rest: 120, f: {
       h: 'Sit tall, handle to your navel.',
       s: ['Sit tall with your knees slightly bent.', 'Start with your arms long and shoulders reaching forward.'],
       d: ['Pull the handle to your lower stomach.', 'Elbows brush your sides.', 'Squeeze for 1 second, then return slowly to a full stretch.'],
@@ -449,7 +465,7 @@ const LIB = {
   },
   'pulldown-close': {
     n: 'Lat pulldown (close-neutral)', a: ['close-neutral pulldown', 'close grip pulldown'],
-    pr: 'pulldown-close', f: {
+    pr: 'pulldown-close', rest: 120, f: {
       h: 'Elbows to your ribs, chest to the handle.',
       s: ['Thigh pad tight.', 'Lean back slightly.', 'Start from a full stretch overhead.'],
       d: ['Pull your elbows down in front of you to your ribs.', 'Lift your chest to meet the handle.', 'Take 2 to 3 seconds back up to a full stretch.'],
@@ -458,7 +474,7 @@ const LIB = {
   },
   'straight-arm': {
     n: 'Straight-arm cable pulldown', a: ['straight arm pull down (rope)', 'straight-arm pulldown', 'straight arm pulldown', 'straight arm pull down'],
-    pr: 'straight-arm', f: {
+    pr: 'straight-arm', rest: 75, f: {
       h: 'Long arms, sweep to your pockets.',
       s: ['Rope on the high pulley.', 'Step back and lean forward about 30 degrees.', 'Arms long with a soft bend in the elbows.'],
       d: ['Sweep your hands in an arc down to your thighs.', 'Squeeze your lats for 1 second at the hips.', 'Go back up slowly until your lats stretch.'],
@@ -467,7 +483,7 @@ const LIB = {
     }
   },
   'reverse-pec-deck': {
-    n: 'Reverse pec deck', a: ['reverse pec dec'], pr: 'reverse-pec-deck', f: {
+    n: 'Reverse pec deck', a: ['reverse pec dec'], pr: 'reverse-pec-deck', rest: 75, f: {
       h: 'Reach wide, not back.',
       s: ['Seat height so the handles are level with your shoulders.', 'Chest on the pad, soft elbows.'],
       d: ['Sweep your arms out wide in an arc.', 'Stop when your hands are in line with your shoulders.', 'Return slowly.'],
@@ -475,7 +491,7 @@ const LIB = {
     }
   },
   'lateral-machine': {
-    n: 'Lateral raise machine', a: [], pr: 'lateral-machine', f: {
+    n: 'Lateral raise machine', a: [], pr: 'lateral-machine', rest: 75, f: {
       h: 'Lead with your elbows, shoulders stay down.',
       s: ['Seat height so your shoulder lines up with the machine pivot.', 'Pads on the outside of your arms.', 'Chest up, shoulders down.'],
       d: ['Push out with your elbows up to shoulder height.', 'Pause for 1 second at the top.', 'Take 2 to 3 seconds down and do not rest at the bottom.'],
@@ -483,7 +499,7 @@ const LIB = {
     }
   },
   'camber-curl': {
-    n: 'Camber curl machine', a: ['camber curl'], pr: 'camber-curl', f: {
+    n: 'Camber curl machine', a: ['camber curl'], pr: 'camber-curl', rest: 75, f: {
       h: 'Arms glued to the pad, slow on the way down.',
       s: ['Seat so your armpits sit at the top of the pad.', 'Upper arms flat on the pad, wrists straight.'],
       d: ['Curl to a full squeeze and hold 1 second.', 'Lower for 2 to 3 seconds to almost straight.'],
@@ -491,7 +507,7 @@ const LIB = {
     }
   },
   'db-incline-curl': {
-    n: 'Dumbbell incline curl', a: ['db incline curl', 'incline dumbbell curl'], pr: 'db-incline-curl', f: {
+    n: 'Dumbbell incline curl', a: ['db incline curl', 'incline dumbbell curl'], pr: 'db-incline-curl', rest: 75, f: {
       h: 'Elbows stay back, stretch at the bottom.',
       s: ['Bench at 45 to 60 degrees.', 'Sit back and let your arms hang straight down, palms forward.'],
       d: ['Curl without letting your elbows move forward.', 'Squeeze at the top.', 'Lower for 2 to 3 seconds to a full stretch.'],
@@ -500,7 +516,7 @@ const LIB = {
     }
   },
   'db-shrug': {
-    n: 'Dumbbell shrug', a: ['dumbbell shrugs', 'db shrug'], pr: 'db-shrug', f: {
+    n: 'Dumbbell shrug', a: ['dumbbell shrugs', 'db shrug'], pr: 'db-shrug', rest: 75, f: {
       h: 'Shoulders to ears, pause, slow down.',
       s: ['Stand tall, arms straight.', '5 reps with the dumbbells in front of your thighs, 5 at your sides, 5 slightly behind.'],
       d: ['Shrug straight up toward your ears.', 'Pause for 1 second at the top.', 'Lower slowly to a full stretch.'],
@@ -509,7 +525,7 @@ const LIB = {
   },
   'incline-smith': {
     n: 'Incline Smith bench', a: ['incline smith bench (new machine)', 'incline smith press'],
-    pr: 'incline-smith', rest: 150, f: {
+    pr: 'incline-smith', rest: 180, f: {
       h: 'Chest up, blades in back pockets, elbows at 45, bar to the collarbone.',
       s: ['Bench at 30 degrees, not 45.', 'Shoulder blades squeezed back and down.', 'Wrists straight, knuckles up.'],
       d: ['Elbows about 45 degrees from your body.', 'Lower for 2 to 3 seconds to just below your collarbone.', 'Press up and stop just short of locking out.'],
@@ -520,7 +536,7 @@ const LIB = {
   },
   'incline-press': {
     n: 'Incline chest press machine', a: ['iso-lateral incline press (spirit)', 'iso-lateral incline press', 'incline chest press'],
-    pr: 'iso-incline', f: {
+    pr: 'iso-incline', rest: 120, f: {
       h: 'Chest up, press up and in.',
       s: ['Seat height so the handles start level with your upper chest.', 'Shoulder blades back and down.', 'Wrists stacked over your forearms.'],
       d: ['Press up and slightly in.', 'Elbows about 45 degrees from your body.', 'Lower for 2 to 3 seconds to a comfortable stretch.'],
@@ -529,7 +545,7 @@ const LIB = {
     }
   },
   'chest-press': {
-    n: 'Chest press (vertical) machine', a: ['chest press machine'], pr: 'chest-press-vertical', f: {
+    n: 'Chest press (vertical) machine', a: ['chest press machine'], pr: 'chest-press-vertical', rest: 120, f: {
       h: 'Blades back, press, do not lock out.',
       s: ['Seat height so the handles are level with your mid chest.', 'Shoulder blades back and down.'],
       d: ['Press until your arms are almost straight.', 'Lower for 2 to 3 seconds.'],
@@ -537,7 +553,7 @@ const LIB = {
     }
   },
   'pec-deck': {
-    n: 'Pec deck fly', a: ['pec dec fly', 'pec deck', 'pec dec fly (squeeze 2s)'], pr: 'pec-deck-squeeze', f: {
+    n: 'Pec deck fly', a: ['pec dec fly', 'pec deck', 'pec dec fly (squeeze 2s)'], pr: 'pec-deck-squeeze', rest: 75, f: {
       h: 'Hug the tree, squeeze for 2.',
       s: ['Seat height so your hands are level with your chest.', 'Shoulder blades back, chest up.', 'Set the start so the stretch is comfortable.'],
       d: ['Bring your arms together in an arc with a slight elbow bend.', 'Squeeze for 2 seconds with your hands together.', 'Open slowly and stop when your hands are in line with your chest.'],
@@ -546,7 +562,7 @@ const LIB = {
     }
   },
   'shoulder-press': {
-    n: 'Shoulder press machine', a: [], pr: 'shoulder-press', rest: 120, f: {
+    n: 'Shoulder press machine', a: [], pr: 'shoulder-press', rest: 150, f: {
       h: 'Elbows under wrists, ribs down, stop at your ears.',
       s: ['Seat height so the handles start level with your ears.', 'Back flat on the pad, ribs down.', 'Elbows slightly in front of your body, not flared straight out.'],
       d: ['Press up and stop just short of locking out.', 'Lower for 2 to 3 seconds to ear level.', 'Keep your shoulders down.'],
@@ -555,7 +571,7 @@ const LIB = {
     }
   },
   'cable-lateral': {
-    n: 'Cable lateral raise', a: [], pr: 'cable-lateral', f: {
+    n: 'Cable lateral raise', a: [], pr: 'cable-lateral', rest: 75, f: {
       h: 'Lean away, elbow leads, stop at shoulder height.',
       s: ['Pulley at the bottom.', 'Stand side-on and lean slightly away, holding the frame.'],
       d: ['Raise your arm out to the side and slightly forward.', 'Lead with your elbow up to shoulder height.', 'Take 2 to 3 seconds down and let the cable pull your arm across.'],
@@ -564,7 +580,7 @@ const LIB = {
     }
   },
   'dips': {
-    n: 'Dips', a: ['dip', 'weighted dips', 'bodyweight dips'], pr: 'dips-added', rest: 90, f: {
+    n: 'Dips', a: ['dip', 'weighted dips', 'bodyweight dips'], pr: 'dips-added', rest: 120, f: {
       h: 'Long neck, 90 degrees, lock out.',
       s: ['Use the narrower bars.', 'Arms locked, shoulders pushed down away from your ears, chest proud.'],
       d: ['Lower for 2 to 3 seconds until your upper arms are level with the floor.', 'Elbows point back.', 'Push down into the bars and lock out fully.', 'Upright body for triceps. Lean forward 20 to 30 degrees for chest.'],
@@ -575,7 +591,7 @@ const LIB = {
   },
   'cross-body-tri': {
     n: 'Cross-body cable tricep extension', a: ['cross-body triceps extension', 'cross body cable triceps extension'],
-    pr: 'cross-body-tri', f: {
+    pr: 'cross-body-tri', rest: 75, f: {
       h: 'Elbow pinned, push down and out.',
       s: ['Pulley at head height.', 'Hold the opposite cable. Right hand takes the left cable.', 'Upper arm pinned at your side.'],
       d: ['Straighten your arm down and out to the side.', 'Squeeze for 1 second.', 'Return until your forearm crosses your body.'],
@@ -584,7 +600,7 @@ const LIB = {
   },
   'overhead-tri': {
     n: 'V-handle overhead tricep extension', a: ['overhead tricep extension', 'v-handle overhead triceps extension'],
-    pr: 'overhead-tri', f: {
+    pr: 'overhead-tri', rest: 75, f: {
       h: 'Elbows frozen, deep stretch, reach long.',
       s: ['Face away from the stack in a split stance.', 'Elbows up beside your head, pointing forward.'],
       d: ['Straighten your arms fully.', 'Lower slowly until you feel a deep stretch behind your head.', 'Elbows stay in the same place.'],
@@ -592,7 +608,7 @@ const LIB = {
     }
   },
   'cable-crunch': {
-    n: 'Cable crunch (heavy)', a: ['cable crunch'], pr: 'cable-crunch', f: {
+    n: 'Cable crunch (heavy)', a: ['cable crunch'], pr: 'cable-crunch', rest: 75, f: {
       h: 'Hips still, ribs to hips, round your back.',
       s: ['Kneel under the high pulley with the rope or harness behind your head.', 'Hips stay over your knees.'],
       d: ['Curl your ribs down toward your hips.', 'Breathe out hard at the bottom and squeeze for 1 second.', 'Come up slowly until your abs stretch.'],
@@ -600,7 +616,7 @@ const LIB = {
     }
   },
   'wrist-curl': {
-    n: 'Wrist curl machine', a: ['wrist curl', 'wrist curls'], pr: 'wrist-curl', rest: 45, f: {
+    n: 'Wrist curl machine', a: ['wrist curl', 'wrist curls'], pr: 'wrist-curl', rest: 60, f: {
       h: 'Light, full range, slow.',
       s: ['Forearms flat on the pad.'],
       d: ['Full range, 2 seconds each way.', 'High reps, strict.'],
@@ -609,7 +625,7 @@ const LIB = {
     }
   },
   'wrist-curl-rev': {
-    n: 'Wrist curl machine (reverse)', a: ['reverse wrist curl'], pr: 'wrist-curl-rev', rest: 45, f: {
+    n: 'Wrist curl machine (reverse)', a: ['reverse wrist curl'], pr: 'wrist-curl-rev', rest: 60, f: {
       h: 'Light, full range, slow.',
       s: ['Forearms flat on the pad, palms down.'],
       d: ['Lift the back of your hands as high as they go.', '2 seconds each way.'],
@@ -618,7 +634,7 @@ const LIB = {
     }
   },
   'hack-squat': {
-    n: 'Hack squat machine', a: ['hack squat'], pr: 'hack-squat', rest: 150, f: {
+    n: 'Hack squat machine', a: ['hack squat'], pr: 'hack-squat', rest: 180, f: {
       h: 'Heels down, hips on the pad, deep and slow.',
       s: ['Feet shoulder-width, toes slightly out.', 'Back and hips flat against the pad.', 'Brace before each rep.'],
       d: ['Lower for 2 to 3 seconds as deep as you can with your heels down.', 'Knees travel forward over your toes.', 'Drive through the middle of your foot.', 'Stop just short of locking your knees.'],
@@ -626,7 +642,7 @@ const LIB = {
     }
   },
   'leg-press': {
-    n: 'Leg press (quad focus)', a: ['leg press'], pr: 'leg-press', f: {
+    n: 'Leg press (quad focus)', a: ['leg press'], pr: 'leg-press', rest: 150, f: {
       h: 'Feet low, hips down, go deep.',
       s: ['Feet low on the platform, shoulder-width.', 'Hips and lower back pressed into the seat.'],
       d: ['Lower slowly until your knees are deep toward your chest.', 'Push through the middle of your foot.', 'Stop just short of locking your knees.'],
@@ -634,7 +650,7 @@ const LIB = {
     }
   },
   'leg-ext': {
-    n: 'Leg extension', a: ['leg extension (squeeze)'], pr: 'leg-ext', f: {
+    n: 'Leg extension', a: ['leg extension (squeeze)'], pr: 'leg-ext', rest: 90, f: {
       h: 'Kick, squeeze for 1, slow down.',
       s: ['Back pad set so your knee lines up with the machine pivot.', 'Pad on your lower shin.', 'Hold the handles and keep your hips down.'],
       d: ['Straighten fully and squeeze for 1 second.', 'Lower for 2 to 3 seconds all the way.'],
@@ -642,7 +658,7 @@ const LIB = {
     }
   },
   'leg-curl': {
-    n: 'Lying leg curl', a: [], pr: 'leg-curl', f: {
+    n: 'Lying leg curl', a: [], pr: 'leg-curl', rest: 90, f: {
       h: 'Hips down, heels to glutes, 3 seconds down.',
       s: ['Knees just off the edge of the pad, in line with the pivot.', 'Pad on your lower calf.', 'Hips pressed into the bench.'],
       d: ['Curl your heels to your glutes.', 'Squeeze for 1 second.', 'Lower for 3 seconds to a full stretch.'],
@@ -650,7 +666,7 @@ const LIB = {
     }
   },
   'shoulder-squat': {
-    n: 'Shoulder-supported squat machine', a: [], pr: 'shoulder-squat', rest: 90, f: {
+    n: 'Shoulder-supported squat machine', a: [], pr: 'shoulder-squat', rest: 120, f: {
       h: 'Sit back, go deep, drive through your heels.',
       s: ['Shoulders under the pads.', 'Feet slightly forward and a bit wider than your shoulders, toes out.', 'Brace before each rep.'],
       d: ['Sit your hips back and down, deep.', 'Keep your whole foot down.', 'Squeeze your glutes at the top.'],
@@ -658,7 +674,7 @@ const LIB = {
     }
   },
   'calf-raise': {
-    n: 'Standing calf raise', a: [], pr: 'calf-raise', rest: 45, f: {
+    n: 'Standing calf raise', a: [], pr: 'calf-raise', rest: 60, f: {
       h: 'Pause in the stretch, up on the big toe.',
       s: ['Balls of your feet on the edge, heels free.', 'Knees straight.'],
       d: ['Lower to a full stretch and pause 1 to 2 seconds.', 'Rise as high as you can onto your big toe.', 'Pause for 1 second at the top.'],
@@ -666,7 +682,7 @@ const LIB = {
     }
   },
   'reverse-crunch': {
-    n: 'Reverse crunch (bench)', a: ['reverse crunch'], pr: 'reverse-crunch', rest: 45, f: {
+    n: 'Reverse crunch (bench)', a: ['reverse crunch'], pr: 'reverse-crunch', rest: 60, f: {
       h: 'Curl your hips up, do not swing your legs.',
       s: ['Lie on the bench and hold it behind your head.', 'Knees bent, thighs vertical.'],
       d: ['Curl your hips off the bench, knees toward your chest.', 'Hold for 1 second at the top.', 'Lower slowly until your lower back touches down.'],
@@ -682,7 +698,7 @@ const LIB = {
     }
   },
   'back-ext': {
-    n: 'Back extension', a: [], pr: 'back-ext', f: {
+    n: 'Back extension', a: [], pr: 'back-ext', rest: 75, f: {
       h: 'Straight line at the top, no higher.',
       s: ['Pad just below your hip crease so you can bend at the hips.', 'Hold the plate at your chest.'],
       d: ['Bend down with a flat back.', 'Come up until your body is one straight line.', 'Squeeze your glutes at the top.'],
@@ -690,7 +706,7 @@ const LIB = {
     }
   },
   'front-raise': {
-    n: 'Barbell front raise', a: [], pr: 'front-raise-ss', f: {
+    n: 'Barbell front raise', a: [], pr: 'front-raise-ss', rest: 75, f: {
       h: 'Ribs down, raise to eye level, slow down.',
       s: ['Stand tall, overhand grip at shoulder width.', 'Soft elbows, ribs down.'],
       d: ['Raise the bar to eye level.', 'Lower for 2 to 3 seconds.'],
@@ -699,7 +715,7 @@ const LIB = {
     }
   },
   'upright-under': {
-    n: 'Underhand barbell upright row', a: [], pr: 'front-raise-ss', f: {
+    n: 'Underhand barbell upright row', a: [], pr: 'front-raise-ss', rest: 75, f: {
       h: 'Bar close, stop at your chest.',
       s: ['Stand tall, underhand grip at shoulder width.'],
       d: ['Pull the bar up close to your body to lower-chest height.', 'Keep your shoulders down.', 'Lower for 2 to 3 seconds.'],
@@ -708,7 +724,7 @@ const LIB = {
     }
   },
   'upright-wide': {
-    n: 'Wide-grip barbell upright row', a: [], pr: 'front-raise-ss', f: {
+    n: 'Wide-grip barbell upright row', a: [], pr: 'front-raise-ss', rest: 75, f: {
       h: 'Wide grip, elbows to shoulder height, no higher.',
       s: ['Overhand grip, about one and a half times shoulder width.'],
       d: ['Lead with your elbows out to the sides.', 'Stop when your elbows reach shoulder height.', 'Lower slowly.'],
@@ -717,7 +733,7 @@ const LIB = {
     }
   },
   'db-lateral': {
-    n: 'Dumbbell lateral raise', a: [], pr: 'db-lateral', f: {
+    n: 'Dumbbell lateral raise', a: [], pr: 'db-lateral', rest: 75, f: {
       h: 'Out and slightly forward, elbows lead.',
       s: ['Stand tall with soft elbows.'],
       d: ['Raise out and slightly in front of your body to shoulder height.', 'Lead with your elbows.', 'Take 2 to 3 seconds down.'],
@@ -725,7 +741,7 @@ const LIB = {
     }
   },
   'rear-delt-fly': {
-    n: 'Bent-over DB rear delt fly', a: ['bent-over rear delt fly', 'rear delt fly'], f: {
+    n: 'Bent-over DB rear delt fly', a: ['bent-over rear delt fly', 'rear delt fly'], rest: 75, f: {
       h: 'Wide arc, reach for the walls.',
       s: ['Bend over until your body is nearly level with the floor.', 'Arms hang down, light dumbbells.'],
       d: ['Sweep your arms out wide, in line with your shoulders.', 'Pause, then lower slowly.'],
@@ -733,7 +749,7 @@ const LIB = {
     }
   },
   'hammer-curl': {
-    n: 'Dumbbell incline hammer curl', a: ['incline hammer curl'], pr: 'hammer-curl', f: {
+    n: 'Dumbbell incline hammer curl', a: ['incline hammer curl'], pr: 'hammer-curl', rest: 75, f: {
       h: 'Thumbs up, elbows back.',
       s: ['Bench at 45 to 60 degrees.', 'Arms hang straight down, palms facing each other.'],
       d: ['Curl with your thumbs up.', 'Squeeze at the top.', 'Lower for 2 to 3 seconds to a full stretch.'],
@@ -741,7 +757,7 @@ const LIB = {
     }
   },
   'smith-shrug': {
-    n: 'Smith machine shrug', a: [], pr: 'smith-shrug', f: {
+    n: 'Smith machine shrug', a: [], pr: 'smith-shrug', rest: 90, f: {
       h: 'Ears, pause, stretch.',
       s: ['Bar at mid thigh, grip just outside your legs.', 'Stand tall.'],
       d: ['Shrug straight up toward your ears.', 'Pause for 1 second.', 'Lower slowly to a full stretch.'],
@@ -749,7 +765,7 @@ const LIB = {
     }
   },
   'pushdown-bar': {
-    n: 'Straight bar pushdown', a: [], pr: 'pushdown-bar', f: {
+    n: 'Straight bar pushdown', a: [], pr: 'pushdown-bar', rest: 75, f: {
       h: 'Elbows pinned, lock out.',
       s: ['Stand close with a slight forward lean.', 'Elbows pinned at your sides.'],
       d: ['Push down to a full lockout and squeeze for 1 second.', 'Come up slowly until your hands reach chest height.'],
@@ -758,7 +774,7 @@ const LIB = {
     }
   },
   'pushdown-single': {
-    n: 'Single-arm cable pushdown', a: ['single arm cable pull down', 'single-arm pushdown'], pr: 'pushdown-single', f: {
+    n: 'Single-arm cable pushdown', a: ['single arm cable pull down', 'single-arm pushdown'], pr: 'pushdown-single', rest: 60, f: {
       h: 'Elbow frozen, lock out, squeeze.',
       s: ['High pulley, elbow pinned at your side.'],
       d: ['Push down to a full lockout and squeeze.', 'Return slowly to a full bend.'],
@@ -766,7 +782,7 @@ const LIB = {
     }
   },
   'hanging-leg-raise': {
-    n: 'Hanging leg raise', a: [], pr: 'hanging-leg-raise', f: {
+    n: 'Hanging leg raise', a: [], pr: 'hanging-leg-raise', rest: 75, f: {
       h: 'Curl your hips up, kill the swing.',
       s: ['Hang with your shoulders pulled down.', 'Tuck your tailbone slightly.'],
       d: ['Curl your hips up toward your ribs as your legs rise.', 'Lower for 2 to 3 seconds with no swing.'],
@@ -775,7 +791,7 @@ const LIB = {
     }
   },
   'dead-hang': {
-    n: 'Dead hang', a: ['dead hangs'], pr: 'dead-hang', rest: 60, f: {
+    n: 'Dead hang', a: ['dead hangs'], pr: 'dead-hang', rest: 90, f: {
       h: 'Long arms, shoulders down, stop before you have to.',
       s: ['Overhand grip at shoulder width, thumbs around the bar.'],
       d: ['Pull your shoulders slightly down, away from your ears.', 'Ribs down, legs still, keep breathing.', 'Stop about 10 seconds before you would have to let go.'],
@@ -1008,7 +1024,7 @@ function restFor(lib, reps) {
   const L = lib && LIB[lib];
   if (L && L.rest != null) return L.rest;
   if (/min/.test(reps) || reps === '') return 0;
-  return 60;
+  return 90;
 }
 function makeItem(day, body) {
   let name = body, sets = 1, reps = '', tip = '';
@@ -1053,7 +1069,7 @@ function getDay(id) { return plan().days.find(d => d.id === id) || { id: id, nam
 function saveDay(day) {
   const p = clone(plan());
   const days = DAY_ORDER.map(id => (id === day.id ? day : (p.days || []).find(d => d.id === id)) || { id: id, name: DAY_NAME[id], title: 'Rest', items: [] });
-  Store.put('plan', { days: days });
+  Store.put('plan', { days: days, rv: PLAN_RV });
 }
 function setsReps(it) {
   if (it.reps === '') return it.sets > 1 ? it.sets + ' sets' : '';
@@ -1065,19 +1081,34 @@ const histKey = it => it.lib || ('c-' + slug(it.name));
 /* ---------- sessions (ticks, weights, reps) ---------- */
 function ses(date) { return Store.get('ses_' + date); }
 function exState(date, dayId, itemId) { const s = ses(date); return (s && s.d && s.d[dayId] && s.d[dayId][itemId]) || null; }
+/* Sessions written by 1.6 or later carry v: 2. In those an exercise is finished only when it is locked (x: 1).
+   Older sessions have no lock, so there an exercise with every set ticked counts as finished. */
 function setExState(date, dayId, it, patch) {
   const s = clone(ses(date) || { d: {} });
   delete s.t;
-  s.d = s.d || {}; s.d[dayId] = s.d[dayId] || {};
+  s.d = s.d || {};
+  if (s.v !== 2) {
+    Object.keys(s.d).forEach(dId => Object.keys(s.d[dId] || {}).forEach(iid => {
+      const e = s.d[dId][iid];
+      if (e && e.s && e.s.length && e.s.every(Boolean)) e.x = 1;
+    }));
+    s.v = 2;
+  }
+  s.d[dayId] = s.d[dayId] || {};
   const cur = s.d[dayId][it.id] || { s: [] };
   Object.assign(cur, patch); cur.k = histKey(it); cur.n = it.name;
   s.d[dayId][it.id] = cur;
   Store.put('ses_' + date, s);
 }
 function doneCount(st, sets) { let n = 0; for (let i = 0; i < sets; i++) if (st && st.s && st.s[i]) n++; return n; }
+function exDone(date, dayId, it) {
+  const s = ses(date), st = exState(date, dayId, it.id);
+  if (!st) return false;
+  return (s && s.v === 2) ? !!st.x : doneCount(st, it.sets) >= it.sets;
+}
 function dayProgress(date, day) {
   let done = 0;
-  day.items.forEach(it => { if (doneCount(exState(date, day.id, it.id), it.sets) >= it.sets) done++; });
+  day.items.forEach(it => { if (exDone(date, day.id, it)) done++; });
   return { done: done, total: day.items.length };
 }
 function lastFor(key, before) {
@@ -1112,7 +1143,10 @@ function prSave(id, patch) {
   Object.assign(cur, patch);
   if (patch.v !== undefined && String(patch.v) !== String(old || '')) {
     cur.d = todayKey();
-    cur.h = (cur.h || []).concat([{ d: cur.d, v: String(patch.v) }]).slice(-40);
+    /* A second change on the same day is a correction: it replaces that day's entry instead of adding one. */
+    const h = (cur.h || []).slice();
+    if (h.length && h[h.length - 1].d === cur.d) h.pop();
+    cur.h = h.concat([{ d: cur.d, v: String(patch.v) }]).slice(-40);
   }
   Store.put('pr_' + id, cur);
 }
@@ -1210,6 +1244,52 @@ function checkinText(date) {
   return L.join('\n');
 }
 
+/* ---------- feedback notes for Claude ---------- */
+function fbItems() { const r = Store.get('fb'); return (r && r.items) || []; }
+function fbAdd(text, ex) {
+  const items = fbItems().slice();
+  items.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: Date.now(), x: text, ex: ex || '' });
+  Store.put('fb', { items: items });
+}
+function fbDel(id) { Store.put('fb', { items: fbItems().filter(i => i.id !== id) }); }
+function fbClear(ref) {
+  const items = fbItems(), keep = items.filter(i => i.t > ref);
+  if (keep.length !== items.length) Store.put('fb', { items: keep });
+  return items.length - keep.length;
+}
+function fbText() {
+  const items = fbItems();
+  if (!items.length) return '';
+  const ref = Math.max.apply(null, items.map(i => i.t));
+  return 'Pumpity feedback: ' + items.length + ' note' + (items.length > 1 ? 's' : '') + ' (app ' + APP_VER + ', ref ' + ref + ')\n' +
+    items.map((i, n) => (n + 1) + '. ' + (i.ex ? '[' + i.ex + '] ' : '') + i.x).join('\n');
+}
+
+/* ---------- one-time updates of data already stored on a device ---------- */
+const PLAN_RV = 2;
+/* Rest times before 1.6. A stored rest is only raised when it still equals the old built-in value, so his own edits stay. */
+const OLD_REST = { 'pullup-weighted': 150, 'pulldown-heavy': 150, 'incline-smith': 150, 'shoulder-press': 120, 'dips': 90, 'wrist-curl': 45,
+  'wrist-curl-rev': 45, 'hack-squat': 150, 'shoulder-squat': 90, 'calf-raise': 45, 'reverse-crunch': 45, 'pallof': 45, 'dead-hang': 60 };
+function migrate() {
+  const p = Store.get('plan');
+  if (p && p.days && p.rv !== PLAN_RV) {
+    const days = clone(p.days);
+    days.forEach(day => (day.items || []).forEach(it => {
+      const L = it.lib && LIB[it.lib];
+      if (L && L.rest) { if (it.rest === (OLD_REST[it.lib] || 60)) it.rest = L.rest; }
+      else if (!L && it.rest === 60 && restFor(null, it.reps)) it.rest = restFor(null, it.reps);
+    }));
+    Store.put('plan', { days: days, rv: PLAN_RV });
+  }
+  /* The per-exercise note box is gone: what was typed there becomes a feedback note. */
+  Store.keys('nt_').forEach(k => {
+    const r = Store.get(k), txt = r && r.v != null ? String(r.v).trim() : '';
+    if (txt) { const id = k.slice(3); fbAdd(txt, (LIB[id] && LIB[id].n) || id); }
+    Store.remove(k);
+  });
+  return FB_DONE ? fbClear(FB_DONE) : 0;
+}
+
 /* ================= Pumpity: screens and actions ================= */
 
 const svg = p => '<svg viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
@@ -1303,39 +1383,47 @@ function viewToday() {
   }
   const p = dayProgress(date, day);
   h += '<div class="sum"><b>' + p.done + ' / ' + p.total + '</b><div class="bar"><span style="width:' + (p.total ? Math.round(100 * p.done / p.total) : 0) + '%"></span></div><button class="btn sm" data-act="edit">Edit</button></div>';
-  return h + day.items.map((it, i) => cardHTML(day, it, i, date)).join('');
+  const cur = (day.items.filter(it => !exDone(date, day.id, it))[0] || {}).id;
+  return h + day.items.map((it, i) => cardHTML(day, it, i, date, cur)).join('');
 }
 function prefillW(st, last) {
   if (st && st.w !== undefined) return st.w;
   return (last && last.e.w !== undefined) ? last.e.w : '';
 }
-function cardHTML(day, it, idx, date) {
+function cardHTML(day, it, idx, date, curId) {
   const st = exState(date, day.id, it.id) || { s: [] };
-  const done = doneCount(st, it.sets), all = done >= it.sets;
-  const L = it.lib && LIB[it.lib];
+  const done = doneCount(st, it.sets), all = done >= it.sets, locked = exDone(date, day.id, it);
+  const L = it.lib && LIB[it.lib], id = esc(it.id);
   const pr = L && L.pr ? prGet(L.pr) : null;
   const last = lastFor(histKey(it), date);
   const timed = isTimed(it);
-  let meta = esc(setsReps(it));
-  if (it.rest) meta += (meta ? ' · ' : '') + 'rest ' + fmtRest(it.rest);
-  if (pr && pr.v) meta += (meta ? ' · ' : '') + 'PR <b>' + esc(dash(pr.v)) + '</b>';
   let line = '';
   const reps = (st.r || []).filter(x => x !== '' && x != null);
   if (done && ((st.w !== undefined && st.w !== '') || reps.length)) {
     line = 'Today: ' + (timed ? reps.join(', ') + (/min/.test(it.reps) ? ' min' : ' s') : ((st.w ? st.w + ' kg' : '') + (reps.length ? (st.w ? ' × ' : '') + reps.join(', ') : '')));
-  } else if (last) line = lastLine(last, timed);
+  } else if (last && !locked) line = lastLine(last, timed);
+  /* The tick on the right finishes the exercise. With every set ticked it asks for it by name: "Finish". */
+  const ready = all && !locked && it.sets > 1;
+  const tick = '<button class="tick' + (locked ? ' on' : (ready ? ' ready' : '')) + '" data-act="tick" data-item="' + id + '" aria-label="' + (locked ? 'Finished. Tap to unlock' : 'Finish exercise') + '">' + (ready ? 'Finish' : ICON.check) + '</button>';
+  const name = '<div class="ex-name"><span class="ex-n">' + (idx + 1) + '</span>' + esc(it.name) + '</div>';
+  if (locked) {
+    return '<section class="card ex done locked" data-item="' + id + '"><div class="ex-top"><div class="ex-main">' + name +
+      '<div class="ex-last">' + esc(line || setsReps(it)) + '</div></div>' + tick + '</div></section>';
+  }
+  let meta = esc(setsReps(it));
+  if (it.rest) meta += (meta ? ' · ' : '') + 'rest ' + fmtRest(it.rest);
+  if (pr && pr.v) meta += (meta ? ' · ' : '') + 'PR <b>' + esc(dash(pr.v)) + '</b>';
   let bubbles = '';
   if (it.sets > 1) {
-    for (let i = 0; i < it.sets; i++) bubbles += '<button class="set' + (st.s[i] ? ' on' : '') + '" data-act="set" data-item="' + esc(it.id) + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + '">' + (st.s[i] ? ICON.check : (i + 1)) + '</button>';
+    for (let i = 0; i < it.sets; i++) bubbles += '<button class="set' + (st.s[i] ? ' on' : '') + '" data-act="set" data-item="' + id + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + '">' + (st.s[i] ? ICON.check : (i + 1)) + '</button>';
   }
   const formBtn = (L && L.f) ? '<button class="link" data-act="form" data-lib="' + esc(it.lib) + '">' + ICON.info + ' Form</button>' : '';
-  return '<section class="card ex' + (all ? ' done' : '') + '" data-item="' + esc(it.id) + '">' +
-    '<div class="ex-top"><div class="ex-main" data-act="toggle" data-item="' + esc(it.id) + '">' +
-    '<div class="ex-name"><span class="ex-n">' + (idx + 1) + '</span>' + esc(it.name) + '</div>' +
+  return '<section class="card ex' + (it.id === curId ? ' cur' : '') + '" data-item="' + id + '">' +
+    '<div class="ex-top"><div class="ex-main" data-act="toggle" data-item="' + id + '">' + name +
     (meta ? '<div class="ex-meta">' + meta + '</div>' : '') +
     (it.tip ? '<div class="ex-tip">' + esc(it.tip) + '</div>' : '') +
     (line ? '<div class="ex-last">' + esc(line) + '</div>' : '') +
-    '</div><button class="tick' + (all ? ' on' : '') + '" data-act="tick" data-item="' + esc(it.id) + '" aria-label="Done">' + ICON.check + '</button></div>' +
+    '</div>' + tick + '</div>' +
     ((bubbles || formBtn) ? '<div class="ex-row"><div class="sets">' + bubbles + '</div>' + formBtn + '</div>' : '') +
     (UI.open[it.id] ? detailHTML(it, st, last, pr) : '') + '</section>';
 }
@@ -1346,15 +1434,16 @@ function prCandidate(it, st) {
 function prSlotHTML(it, st, pr) {
   const L = it.lib && LIB[it.lib];
   if (!L || !L.pr) return '';
-  const cand = prCandidate(it, st), cur = pr ? num(pr.v) : null;
+  const cand = prCandidate(it, st), cur = pr ? num(pr.v) : null, has = !!(pr && pr.v);
+  let h = '';
   if (cand != null && cand > 0 && doneCount(st, it.sets) > 0 && (cur == null || cand > cur)) {
-    return '<button class="btn pri wide" data-act="pr-from" data-item="' + esc(it.id) + '">Save ' + cand + (isTimed(it) ? ' s' : ' kg') + ' as new PR</button>';
+    h = '<button class="btn pri wide" data-act="pr-from" data-item="' + esc(it.id) + '">Save ' + cand + (isTimed(it) ? ' s' : ' kg') + ' as new PR</button>';
   }
-  return (pr && pr.v) ? '<div class="muted small">PR ' + esc(pr.v) + (pr.d ? ', set ' + fmtDay(pr.d) : '') + '</div>' : '';
+  return h + '<div class="pr-line"><span class="muted small">' + (has ? 'PR ' + esc(pr.v) + (pr.d ? ', set ' + fmtDay(pr.d) : '') : 'No PR yet') + '</span>' +
+    '<button class="link" data-act="pr-open" data-id="' + esc(L.pr) + '">' + (has ? 'Change PR' : 'Set PR') + '</button></div>';
 }
 function detailHTML(it, st, last, pr) {
   const timed = isTimed(it), L = it.lib && LIB[it.lib], id = esc(it.id);
-  const note = (Store.get('nt_' + slug(histKey(it))) || {}).v || '';
   const prHint = esc(pr && num(pr.v) != null ? 'PR ' + pr.v : '');
   let h = '<div class="ex-detail">';
   if (timed) {
@@ -1365,8 +1454,7 @@ function detailHTML(it, st, last, pr) {
   } else if (it.reps !== '') {
     h += '<label class="fld">Weight today, kg<input class="in" inputmode="decimal" autocomplete="off" data-in="ex-w" data-item="' + id + '" value="' + esc(prefillW(st, last)) + '" placeholder="' + (prHint || 'kg') + '"></label>';
   }
-  if (note || UI.note[it.id]) h += '<label class="fld">Note<input class="in" data-in="ex-note" data-item="' + id + '" value="' + esc(note) + '" placeholder="Seat, handle, grip"></label>';
-  else h += '<button class="link" data-act="note-open" data-item="' + id + '">' + ICON.plus + ' Add a note</button>';
+  h += '<button class="link" data-act="fb-open" data-ex="' + esc(it.name) + '">' + ICON.plus + ' Feedback on this exercise</button>';
   return h + '<div class="pr-slot" id="prslot-' + id + '">' + prSlotHTML(it, st, pr) + '</div></div>';
 }
 function editRowHTML(it) {
@@ -1381,10 +1469,26 @@ function editHTML(day) {
     '<div class="btn-row"><button class="btn" data-act="edit-item" data-item="">' + ICON.plus + ' Add exercise</button><button class="btn pri" data-act="edit-done">Done</button></div>';
 }
 function findItem(id) { return getDay(UI.day).items.find(x => x.id === id); }
-function afterTick() {
+function afterTick(locked) {
   render({ keep: true });
+  if (!locked) return;
   const p = dayProgress(UI.date, getDay(UI.day));
-  if (p.total && p.done === p.total) toast('Session done. ' + p.total + ' of ' + p.total + '.');
+  if (p.total && p.done === p.total) { toast('Session done. ' + p.total + ' of ' + p.total + '.'); return; }
+  const nx = $('.ex.cur');
+  if (nx && nx.scrollIntoView) nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+/* The feedback sheet. With an exercise name it files the note under that exercise. */
+function fbSheet(ex) {
+  const items = fbItems(), n = items.length;
+  const list = items.slice().reverse().map(i => '<div class="fb-item"><div class="grow"><div class="fb-meta">' + fmtDay(dateKey(new Date(i.t))) + (i.ex ? ' · ' + esc(i.ex) : '') + '</div>' +
+    '<div class="fb-x">' + esc(i.x) + '</div></div><button class="icon-btn" data-act="fb-del" data-id="' + esc(i.id) + '" data-ex="' + esc(ex) + '" aria-label="Delete note">' + ICON.trash + '</button></div>').join('');
+  openSheet(sheetHead(ex ? 'Feedback: ' + ex : 'Feedback for Claude') +
+    '<p class="muted small" style="margin:0 0 10px">' + (ex ? 'What should change for this exercise?' : 'Any idea, bug or change you want. Write it here when it comes to you.') + '</p>' +
+    '<textarea class="in plain" id="fbk-text" style="min-height:110px" placeholder="' + (ex ? 'Rest is too short' : 'Type or paste here') + '"></textarea>' +
+    '<div class="btn-row"><button class="btn pri" data-act="fb-save" data-ex="' + esc(ex) + '">Save note</button></div>' +
+    (n ? '<h4 class="fb-h">' + n + ' waiting for Claude</h4>' + list +
+      '<div class="btn-row"><button class="btn" data-act="fb-copy">' + ICON.copy + ' Copy all for Claude</button></div>' +
+      '<p class="muted small" style="margin:10px 0 0">When you want the changes, tap Copy all and paste it in the chat. The notes leave this list once Claude has done them.</p>' : ''));
 }
 
 /* ---------- rest timer ---------- */
@@ -1622,6 +1726,7 @@ function viewSettings() {
   const S = settings(), cp = nextCheckpoint(todayKey());
   return '<section class="card"><h2>Backup</h2><div id="cloud-card">' + cloudCardHTML() + '</div></section>' +
     '<div class="srows">' +
+    sRow('fb-open', 'Feedback for Claude', fbItems().length ? fbItems().length + ' note' + (fbItems().length > 1 ? 's' : '') + ' waiting' : 'Write ideas and bugs as they come') +
     sRow('open-targets', 'Daily targets', fmtN(S.kcal) + ' kcal · ' + fmtN(S.protein) + ' g protein · ' + fmtN(S.steps) + ' steps') +
     sRow('open-cp', 'Weight checkpoints', cp ? 'Next: ' + fmtW(cp.w) + ' kg by ' + fmtDay(cp.d) : 'None set') +
     sRow('open-plan', 'Workout plan', 'Paste a new week, or copy this one') +
@@ -1669,28 +1774,48 @@ const ACTIONS = {
   'close-sheet'() { closeSheet(); },
   day(el) { UI.day = el.dataset.id; UI.edit = false; UI.open = {}; render(); },
   toggle(el) { const id = el.dataset.item; UI.open[id] = !UI.open[id]; render({ keep: true }); },
-  'note-open'(el) { UI.note[el.dataset.item] = true; render({ keep: true }); const i = $('[data-in="ex-note"][data-item="' + el.dataset.item + '"]'); if (i) i.focus(); },
   set(el) {
     const it = findItem(el.dataset.item); if (!it) return;
+    if (exDone(UI.date, UI.day, it)) return;
     const i = +el.dataset.i, st = exState(UI.date, UI.day, it.id) || { s: [] };
     const s = []; for (let k = 0; k < it.sets; k++) s[k] = (st.s && st.s[k]) ? 1 : 0;
     s[i] = s[i] ? 0 : 1;
     const patch = { s: s };
     if (st.w === undefined) { const last = lastFor(histKey(it), UI.date); if (last && last.e.w !== undefined && last.e.w !== '') patch.w = last.e.w; }
     setExState(UI.date, UI.day, it, patch);
-    if (s[i] && it.rest) Timer.start(it.rest, it.name);
-    afterTick();
+    /* Rest runs between sets only. After the last set there is nothing to wait for: he moves to the next machine. */
+    const n = doneCount({ s: s }, it.sets);
+    if (s[i] && n < it.sets && it.rest) Timer.start(it.rest, 'Next: set ' + (n + 1) + ' of ' + it.sets + ' · ' + it.name);
+    else if (s[i] && n >= it.sets) Timer.stop();
+    afterTick(false);
   },
+  /* Finish: tick every set and lock the exercise. On a locked one, ask before unlocking. */
   tick(el) {
     const it = findItem(el.dataset.item); if (!it) return;
+    if (exDone(UI.date, UI.day, it)) {
+      if (!confirm('Unlock ' + it.name + '?')) return;
+      setExState(UI.date, UI.day, it, { x: 0 });
+      render({ keep: true });
+      return;
+    }
     const st = exState(UI.date, UI.day, it.id) || { s: [] };
-    const all = doneCount(st, it.sets) >= it.sets;
-    const s = []; for (let k = 0; k < it.sets; k++) s[k] = all ? 0 : 1;
-    const patch = { s: s };
-    if (!all && st.w === undefined) { const last = lastFor(histKey(it), UI.date); if (last && last.e.w !== undefined && last.e.w !== '') patch.w = last.e.w; }
+    const s = []; for (let k = 0; k < it.sets; k++) s[k] = 1;
+    const patch = { s: s, x: 1 };
+    if (st.w === undefined) { const last = lastFor(histKey(it), UI.date); if (last && last.e.w !== undefined && last.e.w !== '') patch.w = last.e.w; }
     setExState(UI.date, UI.day, it, patch);
-    afterTick();
+    Timer.stop(); delete UI.open[it.id];
+    afterTick(true);
   },
+  'fb-open'(el) { fbSheet(el.dataset.ex || ''); },
+  'fb-save'(el) {
+    const box = $('#fbk-text'), txt = box ? box.value.trim() : '';
+    if (!txt) { toast('Write the note first.'); return; }
+    fbAdd(txt, el.dataset.ex || '');
+    const act = document.activeElement; if (act && act.blur) act.blur();
+    fbSheet(el.dataset.ex || ''); render({ keep: true }); toast('Saved for Claude.');
+  },
+  'fb-del'(el) { fbDel(el.dataset.id); fbSheet(el.dataset.ex || ''); render({ keep: true }); },
+  async 'fb-copy'() { toast((await copyText(fbText())) ? 'Copied. Paste it in the chat with Claude.' : 'Could not copy.'); },
   form(el) {
     const L = LIB[el.dataset.lib]; if (!L || !L.f) return;
     const f = L.f, sec = (t, arr, c) => (arr && arr.length) ? '<h4 class="' + c + '">' + t + '</h4><ul class="' + c + 'l">' + arr.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
@@ -1883,12 +2008,12 @@ const ACTIONS = {
     const n = p.days.reduce((a, d) => a + d.items.length, 0);
     if (!p.found || !n) { toast('No days found. Start each day with its name, like "Monday – Pull".'); return; }
     if (!confirm('Replace the whole week with ' + n + ' exercises across ' + p.found + ' days?')) return;
-    Store.put('plan', { days: p.days }); closeSheet(); toast('Week replaced.'); UI.tab = 'today'; render();
+    Store.put('plan', { days: p.days, rv: PLAN_RV }); closeSheet(); toast('Week replaced.'); UI.tab = 'today'; render();
   },
   async 'plan-copy'() { toast((await copyText(planToText(plan()))) ? 'Plan copied.' : 'Could not copy.'); },
   'plan-reset'() {
     if (!confirm('Go back to the built-in plan? Your PRs and history stay.')) return;
-    Store.put('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days }); closeSheet(); toast('Plan reset.'); UI.tab = 'today'; render();
+    Store.put('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days, rv: PLAN_RV }); closeSheet(); toast('Plan reset.'); UI.tab = 'today'; render();
   },
   'w-import'() {
     const rows = parseDays($('#w-text').value);
@@ -1957,7 +2082,6 @@ function onInput(e) {
     $('#h-title').textContent = v || 'Rest'; return;
   }
   const it = findItem(el.dataset.item); if (!it) return;
-  if (kind === 'ex-note') { Store.put('nt_' + slug(histKey(it)), { v: v }); return; }
   if (kind === 'ex-w') setExState(UI.date, UI.day, it, { w: v.replace(',', '.') });
   if (kind === 'ex-r') setExState(UI.date, UI.day, it, { r: v === '' ? [] : [v] });
   const slot = document.getElementById('prslot-' + it.id);
@@ -2028,7 +2152,7 @@ const Heal = {
 /* ---------- start ---------- */
 function boot() {
   Store.load();
-  if (!Store.raw('plan')) Store.seed('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days });
+  if (!Store.raw('plan')) Store.seed('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days, rv: PLAN_RV });
   DEFAULT_PRS.forEach((p, i) => Store.seed('pr_' + p[1], { name: p[2], g: p[0], v: p[3] || '', n: p[4] || '', o: i, d: p[5] || '', h: [] }));
 
   document.addEventListener('click', e => {
@@ -2052,7 +2176,9 @@ function boot() {
   setTimeout(() => Heal.run(), 600);
   window.addEventListener('online', () => { if (!Cloud.m && Cloud.cfg()) Cloud.init(); else Cloud.kick(); });
   bindDrag();
+  const handled = migrate();
   render();
+  if (handled) toast('Claude has done ' + handled + ' of your feedback note' + (handled > 1 ? 's' : '') + '.');
   Cloud.init();
   try {
     if ('serviceWorker' in navigator && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {

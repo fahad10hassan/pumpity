@@ -91,39 +91,47 @@ function viewToday() {
   }
   const p = dayProgress(date, day);
   h += '<div class="sum"><b>' + p.done + ' / ' + p.total + '</b><div class="bar"><span style="width:' + (p.total ? Math.round(100 * p.done / p.total) : 0) + '%"></span></div><button class="btn sm" data-act="edit">Edit</button></div>';
-  return h + day.items.map((it, i) => cardHTML(day, it, i, date)).join('');
+  const cur = (day.items.filter(it => !exDone(date, day.id, it))[0] || {}).id;
+  return h + day.items.map((it, i) => cardHTML(day, it, i, date, cur)).join('');
 }
 function prefillW(st, last) {
   if (st && st.w !== undefined) return st.w;
   return (last && last.e.w !== undefined) ? last.e.w : '';
 }
-function cardHTML(day, it, idx, date) {
+function cardHTML(day, it, idx, date, curId) {
   const st = exState(date, day.id, it.id) || { s: [] };
-  const done = doneCount(st, it.sets), all = done >= it.sets;
-  const L = it.lib && LIB[it.lib];
+  const done = doneCount(st, it.sets), all = done >= it.sets, locked = exDone(date, day.id, it);
+  const L = it.lib && LIB[it.lib], id = esc(it.id);
   const pr = L && L.pr ? prGet(L.pr) : null;
   const last = lastFor(histKey(it), date);
   const timed = isTimed(it);
-  let meta = esc(setsReps(it));
-  if (it.rest) meta += (meta ? ' · ' : '') + 'rest ' + fmtRest(it.rest);
-  if (pr && pr.v) meta += (meta ? ' · ' : '') + 'PR <b>' + esc(dash(pr.v)) + '</b>';
   let line = '';
   const reps = (st.r || []).filter(x => x !== '' && x != null);
   if (done && ((st.w !== undefined && st.w !== '') || reps.length)) {
     line = 'Today: ' + (timed ? reps.join(', ') + (/min/.test(it.reps) ? ' min' : ' s') : ((st.w ? st.w + ' kg' : '') + (reps.length ? (st.w ? ' × ' : '') + reps.join(', ') : '')));
-  } else if (last) line = lastLine(last, timed);
+  } else if (last && !locked) line = lastLine(last, timed);
+  /* The tick on the right finishes the exercise. With every set ticked it asks for it by name: "Finish". */
+  const ready = all && !locked && it.sets > 1;
+  const tick = '<button class="tick' + (locked ? ' on' : (ready ? ' ready' : '')) + '" data-act="tick" data-item="' + id + '" aria-label="' + (locked ? 'Finished. Tap to unlock' : 'Finish exercise') + '">' + (ready ? 'Finish' : ICON.check) + '</button>';
+  const name = '<div class="ex-name"><span class="ex-n">' + (idx + 1) + '</span>' + esc(it.name) + '</div>';
+  if (locked) {
+    return '<section class="card ex done locked" data-item="' + id + '"><div class="ex-top"><div class="ex-main">' + name +
+      '<div class="ex-last">' + esc(line || setsReps(it)) + '</div></div>' + tick + '</div></section>';
+  }
+  let meta = esc(setsReps(it));
+  if (it.rest) meta += (meta ? ' · ' : '') + 'rest ' + fmtRest(it.rest);
+  if (pr && pr.v) meta += (meta ? ' · ' : '') + 'PR <b>' + esc(dash(pr.v)) + '</b>';
   let bubbles = '';
   if (it.sets > 1) {
-    for (let i = 0; i < it.sets; i++) bubbles += '<button class="set' + (st.s[i] ? ' on' : '') + '" data-act="set" data-item="' + esc(it.id) + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + '">' + (st.s[i] ? ICON.check : (i + 1)) + '</button>';
+    for (let i = 0; i < it.sets; i++) bubbles += '<button class="set' + (st.s[i] ? ' on' : '') + '" data-act="set" data-item="' + id + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + '">' + (st.s[i] ? ICON.check : (i + 1)) + '</button>';
   }
   const formBtn = (L && L.f) ? '<button class="link" data-act="form" data-lib="' + esc(it.lib) + '">' + ICON.info + ' Form</button>' : '';
-  return '<section class="card ex' + (all ? ' done' : '') + '" data-item="' + esc(it.id) + '">' +
-    '<div class="ex-top"><div class="ex-main" data-act="toggle" data-item="' + esc(it.id) + '">' +
-    '<div class="ex-name"><span class="ex-n">' + (idx + 1) + '</span>' + esc(it.name) + '</div>' +
+  return '<section class="card ex' + (it.id === curId ? ' cur' : '') + '" data-item="' + id + '">' +
+    '<div class="ex-top"><div class="ex-main" data-act="toggle" data-item="' + id + '">' + name +
     (meta ? '<div class="ex-meta">' + meta + '</div>' : '') +
     (it.tip ? '<div class="ex-tip">' + esc(it.tip) + '</div>' : '') +
     (line ? '<div class="ex-last">' + esc(line) + '</div>' : '') +
-    '</div><button class="tick' + (all ? ' on' : '') + '" data-act="tick" data-item="' + esc(it.id) + '" aria-label="Done">' + ICON.check + '</button></div>' +
+    '</div>' + tick + '</div>' +
     ((bubbles || formBtn) ? '<div class="ex-row"><div class="sets">' + bubbles + '</div>' + formBtn + '</div>' : '') +
     (UI.open[it.id] ? detailHTML(it, st, last, pr) : '') + '</section>';
 }
@@ -134,15 +142,16 @@ function prCandidate(it, st) {
 function prSlotHTML(it, st, pr) {
   const L = it.lib && LIB[it.lib];
   if (!L || !L.pr) return '';
-  const cand = prCandidate(it, st), cur = pr ? num(pr.v) : null;
+  const cand = prCandidate(it, st), cur = pr ? num(pr.v) : null, has = !!(pr && pr.v);
+  let h = '';
   if (cand != null && cand > 0 && doneCount(st, it.sets) > 0 && (cur == null || cand > cur)) {
-    return '<button class="btn pri wide" data-act="pr-from" data-item="' + esc(it.id) + '">Save ' + cand + (isTimed(it) ? ' s' : ' kg') + ' as new PR</button>';
+    h = '<button class="btn pri wide" data-act="pr-from" data-item="' + esc(it.id) + '">Save ' + cand + (isTimed(it) ? ' s' : ' kg') + ' as new PR</button>';
   }
-  return (pr && pr.v) ? '<div class="muted small">PR ' + esc(pr.v) + (pr.d ? ', set ' + fmtDay(pr.d) : '') + '</div>' : '';
+  return h + '<div class="pr-line"><span class="muted small">' + (has ? 'PR ' + esc(pr.v) + (pr.d ? ', set ' + fmtDay(pr.d) : '') : 'No PR yet') + '</span>' +
+    '<button class="link" data-act="pr-open" data-id="' + esc(L.pr) + '">' + (has ? 'Change PR' : 'Set PR') + '</button></div>';
 }
 function detailHTML(it, st, last, pr) {
   const timed = isTimed(it), L = it.lib && LIB[it.lib], id = esc(it.id);
-  const note = (Store.get('nt_' + slug(histKey(it))) || {}).v || '';
   const prHint = esc(pr && num(pr.v) != null ? 'PR ' + pr.v : '');
   let h = '<div class="ex-detail">';
   if (timed) {
@@ -153,8 +162,7 @@ function detailHTML(it, st, last, pr) {
   } else if (it.reps !== '') {
     h += '<label class="fld">Weight today, kg<input class="in" inputmode="decimal" autocomplete="off" data-in="ex-w" data-item="' + id + '" value="' + esc(prefillW(st, last)) + '" placeholder="' + (prHint || 'kg') + '"></label>';
   }
-  if (note || UI.note[it.id]) h += '<label class="fld">Note<input class="in" data-in="ex-note" data-item="' + id + '" value="' + esc(note) + '" placeholder="Seat, handle, grip"></label>';
-  else h += '<button class="link" data-act="note-open" data-item="' + id + '">' + ICON.plus + ' Add a note</button>';
+  h += '<button class="link" data-act="fb-open" data-ex="' + esc(it.name) + '">' + ICON.plus + ' Feedback on this exercise</button>';
   return h + '<div class="pr-slot" id="prslot-' + id + '">' + prSlotHTML(it, st, pr) + '</div></div>';
 }
 function editRowHTML(it) {
@@ -169,10 +177,26 @@ function editHTML(day) {
     '<div class="btn-row"><button class="btn" data-act="edit-item" data-item="">' + ICON.plus + ' Add exercise</button><button class="btn pri" data-act="edit-done">Done</button></div>';
 }
 function findItem(id) { return getDay(UI.day).items.find(x => x.id === id); }
-function afterTick() {
+function afterTick(locked) {
   render({ keep: true });
+  if (!locked) return;
   const p = dayProgress(UI.date, getDay(UI.day));
-  if (p.total && p.done === p.total) toast('Session done. ' + p.total + ' of ' + p.total + '.');
+  if (p.total && p.done === p.total) { toast('Session done. ' + p.total + ' of ' + p.total + '.'); return; }
+  const nx = $('.ex.cur');
+  if (nx && nx.scrollIntoView) nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+/* The feedback sheet. With an exercise name it files the note under that exercise. */
+function fbSheet(ex) {
+  const items = fbItems(), n = items.length;
+  const list = items.slice().reverse().map(i => '<div class="fb-item"><div class="grow"><div class="fb-meta">' + fmtDay(dateKey(new Date(i.t))) + (i.ex ? ' · ' + esc(i.ex) : '') + '</div>' +
+    '<div class="fb-x">' + esc(i.x) + '</div></div><button class="icon-btn" data-act="fb-del" data-id="' + esc(i.id) + '" data-ex="' + esc(ex) + '" aria-label="Delete note">' + ICON.trash + '</button></div>').join('');
+  openSheet(sheetHead(ex ? 'Feedback: ' + ex : 'Feedback for Claude') +
+    '<p class="muted small" style="margin:0 0 10px">' + (ex ? 'What should change for this exercise?' : 'Any idea, bug or change you want. Write it here when it comes to you.') + '</p>' +
+    '<textarea class="in plain" id="fbk-text" style="min-height:110px" placeholder="' + (ex ? 'Rest is too short' : 'Type or paste here') + '"></textarea>' +
+    '<div class="btn-row"><button class="btn pri" data-act="fb-save" data-ex="' + esc(ex) + '">Save note</button></div>' +
+    (n ? '<h4 class="fb-h">' + n + ' waiting for Claude</h4>' + list +
+      '<div class="btn-row"><button class="btn" data-act="fb-copy">' + ICON.copy + ' Copy all for Claude</button></div>' +
+      '<p class="muted small" style="margin:10px 0 0">When you want the changes, tap Copy all and paste it in the chat. The notes leave this list once Claude has done them.</p>' : ''));
 }
 
 /* ---------- rest timer ---------- */
@@ -410,6 +434,7 @@ function viewSettings() {
   const S = settings(), cp = nextCheckpoint(todayKey());
   return '<section class="card"><h2>Backup</h2><div id="cloud-card">' + cloudCardHTML() + '</div></section>' +
     '<div class="srows">' +
+    sRow('fb-open', 'Feedback for Claude', fbItems().length ? fbItems().length + ' note' + (fbItems().length > 1 ? 's' : '') + ' waiting' : 'Write ideas and bugs as they come') +
     sRow('open-targets', 'Daily targets', fmtN(S.kcal) + ' kcal · ' + fmtN(S.protein) + ' g protein · ' + fmtN(S.steps) + ' steps') +
     sRow('open-cp', 'Weight checkpoints', cp ? 'Next: ' + fmtW(cp.w) + ' kg by ' + fmtDay(cp.d) : 'None set') +
     sRow('open-plan', 'Workout plan', 'Paste a new week, or copy this one') +
@@ -457,28 +482,48 @@ const ACTIONS = {
   'close-sheet'() { closeSheet(); },
   day(el) { UI.day = el.dataset.id; UI.edit = false; UI.open = {}; render(); },
   toggle(el) { const id = el.dataset.item; UI.open[id] = !UI.open[id]; render({ keep: true }); },
-  'note-open'(el) { UI.note[el.dataset.item] = true; render({ keep: true }); const i = $('[data-in="ex-note"][data-item="' + el.dataset.item + '"]'); if (i) i.focus(); },
   set(el) {
     const it = findItem(el.dataset.item); if (!it) return;
+    if (exDone(UI.date, UI.day, it)) return;
     const i = +el.dataset.i, st = exState(UI.date, UI.day, it.id) || { s: [] };
     const s = []; for (let k = 0; k < it.sets; k++) s[k] = (st.s && st.s[k]) ? 1 : 0;
     s[i] = s[i] ? 0 : 1;
     const patch = { s: s };
     if (st.w === undefined) { const last = lastFor(histKey(it), UI.date); if (last && last.e.w !== undefined && last.e.w !== '') patch.w = last.e.w; }
     setExState(UI.date, UI.day, it, patch);
-    if (s[i] && it.rest) Timer.start(it.rest, it.name);
-    afterTick();
+    /* Rest runs between sets only. After the last set there is nothing to wait for: he moves to the next machine. */
+    const n = doneCount({ s: s }, it.sets);
+    if (s[i] && n < it.sets && it.rest) Timer.start(it.rest, 'Next: set ' + (n + 1) + ' of ' + it.sets + ' · ' + it.name);
+    else if (s[i] && n >= it.sets) Timer.stop();
+    afterTick(false);
   },
+  /* Finish: tick every set and lock the exercise. On a locked one, ask before unlocking. */
   tick(el) {
     const it = findItem(el.dataset.item); if (!it) return;
+    if (exDone(UI.date, UI.day, it)) {
+      if (!confirm('Unlock ' + it.name + '?')) return;
+      setExState(UI.date, UI.day, it, { x: 0 });
+      render({ keep: true });
+      return;
+    }
     const st = exState(UI.date, UI.day, it.id) || { s: [] };
-    const all = doneCount(st, it.sets) >= it.sets;
-    const s = []; for (let k = 0; k < it.sets; k++) s[k] = all ? 0 : 1;
-    const patch = { s: s };
-    if (!all && st.w === undefined) { const last = lastFor(histKey(it), UI.date); if (last && last.e.w !== undefined && last.e.w !== '') patch.w = last.e.w; }
+    const s = []; for (let k = 0; k < it.sets; k++) s[k] = 1;
+    const patch = { s: s, x: 1 };
+    if (st.w === undefined) { const last = lastFor(histKey(it), UI.date); if (last && last.e.w !== undefined && last.e.w !== '') patch.w = last.e.w; }
     setExState(UI.date, UI.day, it, patch);
-    afterTick();
+    Timer.stop(); delete UI.open[it.id];
+    afterTick(true);
   },
+  'fb-open'(el) { fbSheet(el.dataset.ex || ''); },
+  'fb-save'(el) {
+    const box = $('#fbk-text'), txt = box ? box.value.trim() : '';
+    if (!txt) { toast('Write the note first.'); return; }
+    fbAdd(txt, el.dataset.ex || '');
+    const act = document.activeElement; if (act && act.blur) act.blur();
+    fbSheet(el.dataset.ex || ''); render({ keep: true }); toast('Saved for Claude.');
+  },
+  'fb-del'(el) { fbDel(el.dataset.id); fbSheet(el.dataset.ex || ''); render({ keep: true }); },
+  async 'fb-copy'() { toast((await copyText(fbText())) ? 'Copied. Paste it in the chat with Claude.' : 'Could not copy.'); },
   form(el) {
     const L = LIB[el.dataset.lib]; if (!L || !L.f) return;
     const f = L.f, sec = (t, arr, c) => (arr && arr.length) ? '<h4 class="' + c + '">' + t + '</h4><ul class="' + c + 'l">' + arr.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '';
@@ -671,12 +716,12 @@ const ACTIONS = {
     const n = p.days.reduce((a, d) => a + d.items.length, 0);
     if (!p.found || !n) { toast('No days found. Start each day with its name, like "Monday – Pull".'); return; }
     if (!confirm('Replace the whole week with ' + n + ' exercises across ' + p.found + ' days?')) return;
-    Store.put('plan', { days: p.days }); closeSheet(); toast('Week replaced.'); UI.tab = 'today'; render();
+    Store.put('plan', { days: p.days, rv: PLAN_RV }); closeSheet(); toast('Week replaced.'); UI.tab = 'today'; render();
   },
   async 'plan-copy'() { toast((await copyText(planToText(plan()))) ? 'Plan copied.' : 'Could not copy.'); },
   'plan-reset'() {
     if (!confirm('Go back to the built-in plan? Your PRs and history stay.')) return;
-    Store.put('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days }); closeSheet(); toast('Plan reset.'); UI.tab = 'today'; render();
+    Store.put('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days, rv: PLAN_RV }); closeSheet(); toast('Plan reset.'); UI.tab = 'today'; render();
   },
   'w-import'() {
     const rows = parseDays($('#w-text').value);
@@ -745,7 +790,6 @@ function onInput(e) {
     $('#h-title').textContent = v || 'Rest'; return;
   }
   const it = findItem(el.dataset.item); if (!it) return;
-  if (kind === 'ex-note') { Store.put('nt_' + slug(histKey(it)), { v: v }); return; }
   if (kind === 'ex-w') setExState(UI.date, UI.day, it, { w: v.replace(',', '.') });
   if (kind === 'ex-r') setExState(UI.date, UI.day, it, { r: v === '' ? [] : [v] });
   const slot = document.getElementById('prslot-' + it.id);
@@ -816,7 +860,7 @@ const Heal = {
 /* ---------- start ---------- */
 function boot() {
   Store.load();
-  if (!Store.raw('plan')) Store.seed('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days });
+  if (!Store.raw('plan')) Store.seed('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days, rv: PLAN_RV });
   DEFAULT_PRS.forEach((p, i) => Store.seed('pr_' + p[1], { name: p[2], g: p[0], v: p[3] || '', n: p[4] || '', o: i, d: p[5] || '', h: [] }));
 
   document.addEventListener('click', e => {
@@ -840,7 +884,9 @@ function boot() {
   setTimeout(() => Heal.run(), 600);
   window.addEventListener('online', () => { if (!Cloud.m && Cloud.cfg()) Cloud.init(); else Cloud.kick(); });
   bindDrag();
+  const handled = migrate();
   render();
+  if (handled) toast('Claude has done ' + handled + ' of your feedback note' + (handled > 1 ? 's' : '') + '.');
   Cloud.init();
   try {
     if ('serviceWorker' in navigator && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {
