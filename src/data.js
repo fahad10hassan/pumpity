@@ -1,7 +1,7 @@
 /* ================= Pumpity: plan, PRs and form cards ================= */
 'use strict';
 
-const APP_VER = '1.6';
+const APP_VER = '1.7';
 const FB_VER = '12.17.1';
 
 /* To hard-wire cloud sync, replace null with your Firebase config object.

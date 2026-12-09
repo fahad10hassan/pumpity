@@ -133,6 +133,31 @@ try:
         pg.evaluate("setExState('2026-12-07','mon',getDay('mon').items[1],{s:[1,1,0]})")
         check("old session keeps its finished exercises after an edit", pg.evaluate("JSON.stringify([ses('2026-12-07').v, exState('2026-12-07','mon',getDay('mon').items[0].id).x, exDone('2026-12-07','mon',getDay('mon').items[1])])") == "[2,1,false]")
         pg.evaluate("Store.remove('ses_2026-12-07')")
+        # ---- finish workout: close the day, record what was skipped, reopen
+        check("finish workout button is at the end of the day", pg.locator('.day-end [data-act="day-finish"]').count() == 1)
+        pg.click('[data-act="day-finish"]')
+        check("finish asks first and lists what is not done", "10 of 12 not done" in pg.inner_text("#sheet") and "Incline Smith bench (2 of 4 sets)" in pg.inner_text("#sheet"), pg.inner_text("#sheet")[:200])
+        pg.click('#sheet [data-act="close-sheet"]')
+        check("keep going leaves the day open", pg.evaluate("dayClosed(todayKey(),'tue')") is None)
+        pg.click('[data-act="day-finish"]'); pg.click('[data-act="day-finish-ok"]')
+        closed = pg.evaluate("dayClosed(todayKey(),'tue')")
+        check("day closed with counts and names", closed["n"] == 2 and closed["m"] == 12 and closed["skip"][0] == "Incline Smith bench (2 of 4 sets)" and len(closed["skip"]) == 10, closed)
+        check("closed day is read-only", "2 of 12 done" in pg.inner_text(".day-done") and pg.locator(".ex.skipped").count() == 10 and pg.locator(".ex .set").count() == 0
+              and pg.locator('[data-act="tick"]').count() == 0, pg.inner_text(".day-done"))
+        check("check-in says finished and skipped", "Tue Push finished 2/12, skipped: Incline Smith bench (2 of 4 sets), Incline chest press machine" in pg.evaluate("checkinText(todayKey())"), pg.evaluate("checkinText(todayKey())"))
+        shot("03c_day_closed")
+        pg.click('[data-act="day-reopen"]')
+        check("reopen brings the sets back", pg.evaluate("dayClosed(todayKey(),'tue')") is None and pg.locator(first + " .set.on").count() == 2 and pg.locator(lat + ".done.locked").count() == 1)
+        r = pg.evaluate('''(() => {
+          const sat = getDay('sat'), a = sat.items[1], b = sat.items[2];
+          setExState('2026-12-05', 'sat', a, { s: Array(a.sets).fill(1) });      // every set ticked, Finish not tapped
+          setExState('2026-12-05', 'sat', b, { s: [1] });
+          closeDay('2026-12-05', sat);
+          const c = dayClosed('2026-12-05', 'sat'), out = [c.n, c.m, exState('2026-12-05', 'sat', a.id).x, c.skip.indexOf(b.name + ' (1 of ' + b.sets + ' sets)') >= 0, workoutSummary('2026-12-06'), workoutSummary('2026-12-07')];
+          Store.remove('ses_2026-12-05');
+          return JSON.stringify(out);
+        })()''')
+        check("every set ticked counts as done at close; later days with a plan and no ticks are missed", r == '[1,9,1,true,[],["Pull missed"]]', r)
         check("handled feedback is cleared by its ref", pg.evaluate("(() => { const items = clone(fbItems()); items[0].t = 1000; Store.put('fb', { items: items }); return [fbClear(1000), fbItems().length, fbItems()[0].ex]; })()")
               == [1, 1, "Leg press (quad focus)"])
 
@@ -236,7 +261,7 @@ try:
         pg.click('[data-act="copy-checkin"]')
         clip = pg.evaluate("navigator.clipboard.readText()")
         print("--- check-in text ---\n" + clip + "\n---")
-        check("check-in text", "SUNDAY CHECK-IN" in clip and "Red days: 1" in clip and "Push 3/12" in clip)
+        check("check-in text", "SUNDAY CHECK-IN" in clip and "Red days: 1" in clip and "Workouts: Tue Push 2/12 done, not closed" in clip)
         pg.evaluate("document.querySelector('#view').scrollTop = 900"); time.sleep(0.2)
         shot("08_log_week")
 

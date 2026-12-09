@@ -89,10 +89,28 @@ function viewToday() {
     return h + '<section class="card rest-day"><b>Rest day</b><span class="muted">Weigh in, hit your steps, and do the weekly check-in in Log.</span></section>' +
       '<div class="btn-row"><button class="btn" data-act="edit">Edit this day</button></div>';
   }
+  const closed = dayClosed(date, day.id);
+  if (closed) return h + closedHTML(day, closed, date);
   const p = dayProgress(date, day);
   h += '<div class="sum"><b>' + p.done + ' / ' + p.total + '</b><div class="bar"><span style="width:' + (p.total ? Math.round(100 * p.done / p.total) : 0) + '%"></span></div><button class="btn sm" data-act="edit">Edit</button></div>';
   const cur = (day.items.filter(it => !exDone(date, day.id, it))[0] || {}).id;
-  return h + day.items.map((it, i) => cardHTML(day, it, i, date, cur)).join('');
+  return h + day.items.map((it, i) => cardHTML(day, it, i, date, cur)).join('') +
+    '<div class="day-end"><button class="btn wide' + (p.total && p.done >= p.total ? ' pri' : '') + '" data-act="day-finish">Finish workout</button>' +
+    '<p class="muted small">Closes this session and records what was skipped.</p></div>';
+}
+/* A closed day: one summary line, then every exercise as done or skipped. Nothing can be ticked until it is reopened. */
+function closedHTML(day, c, date) {
+  const skip = c.skip || [];
+  return '<section class="card ck-card done day-done"><div class="ck-h"><span class="ck on">' + ICON.check + '</span><div class="grow"><div class="ck-t">Workout finished</div>' +
+    '<div class="ck-v">' + c.n + ' of ' + c.m + ' done</div></div><button class="link" data-act="day-reopen">Reopen</button></div>' +
+    (skip.length ? '<div class="stat">Skipped: ' + esc(skip.join(', ')) + '</div>' : '') + '</section>' +
+    day.items.map((it, i) => {
+      const ok = exDone(date, day.id, it), st = exState(date, day.id, it.id) || {};
+      return '<section class="card ex locked' + (ok ? ' done' : ' skipped') + '" data-item="' + esc(it.id) + '"><div class="ex-top"><div class="ex-main">' +
+        '<div class="ex-name"><span class="ex-n">' + (i + 1) + '</span>' + esc(it.name) + '</div>' +
+        '<div class="ex-last">' + (ok ? esc(st.w ? st.w + ' kg' : setsReps(it)) : 'Skipped') + '</div></div>' +
+        (ok ? '<span class="tick on">' + ICON.check + '</span>' : '') + '</div></section>';
+    }).join('');
 }
 function prefillW(st, last) {
   if (st && st.w !== undefined) return st.w;
@@ -181,7 +199,11 @@ function afterTick(locked) {
   render({ keep: true });
   if (!locked) return;
   const p = dayProgress(UI.date, getDay(UI.day));
-  if (p.total && p.done === p.total) { toast('Session done. ' + p.total + ' of ' + p.total + '.'); return; }
+  if (p.total && p.done === p.total) {
+    toast('All ' + p.total + ' done. Tap Finish workout.');
+    const end = $('.day-end'); if (end && end.scrollIntoView) end.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
   const nx = $('.ex.cur');
   if (nx && nx.scrollIntoView) nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -514,6 +536,22 @@ const ACTIONS = {
     Timer.stop(); delete UI.open[it.id];
     afterTick(true);
   },
+  'day-finish'() {
+    const day = getDay(UI.day), left = dayLeft(UI.date, day);
+    if (!left.length) { ACTIONS['day-finish-ok'](); return; }
+    openSheet(sheetHead('Finish workout?') +
+      '<p style="margin:0 0 4px">' + left.length + ' of ' + day.items.length + ' not done. They will be recorded as skipped:</p>' +
+      '<ul class="skip-list">' + left.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+      '<div class="btn-row"><button class="btn pri" data-act="day-finish-ok">Finish workout</button><button class="btn" data-act="close-sheet">Keep going</button></div>');
+  },
+  'day-finish-ok'() {
+    const day = getDay(UI.day);
+    closeDay(UI.date, day); closeSheet(); Timer.stop(); UI.open = {};
+    render();
+    const c = dayClosed(UI.date, day.id);
+    toast('Workout finished. ' + c.n + ' of ' + c.m + ' done.');
+  },
+  'day-reopen'() { reopenDay(UI.date, UI.day); render(); },
   'fb-open'(el) { fbSheet(el.dataset.ex || ''); },
   'fb-save'(el) {
     const box = $('#fbk-text'), txt = box ? box.value.trim() : '';

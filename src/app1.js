@@ -270,8 +270,9 @@ const histKey = it => it.lib || ('c-' + slug(it.name));
 function ses(date) { return Store.get('ses_' + date); }
 function exState(date, dayId, itemId) { const s = ses(date); return (s && s.d && s.d[dayId] && s.d[dayId][itemId]) || null; }
 /* Sessions written by 1.6 or later carry v: 2. In those an exercise is finished only when it is locked (x: 1).
-   Older sessions have no lock, so there an exercise with every set ticked counts as finished. */
-function setExState(date, dayId, it, patch) {
+   Older sessions have no lock, so there an exercise with every set ticked counts as finished.
+   c[dayId] = { t, n, m, skip } is written when he taps "Finish workout": n of m finished, and the names of the rest. */
+function sesDraft(date) {
   const s = clone(ses(date) || { d: {} });
   delete s.t;
   s.d = s.d || {};
@@ -282,11 +283,52 @@ function setExState(date, dayId, it, patch) {
     }));
     s.v = 2;
   }
+  return s;
+}
+function setExState(date, dayId, it, patch) {
+  const s = sesDraft(date);
   s.d[dayId] = s.d[dayId] || {};
   const cur = s.d[dayId][it.id] || { s: [] };
   Object.assign(cur, patch); cur.k = histKey(it); cur.n = it.name;
   s.d[dayId][it.id] = cur;
   Store.put('ses_' + date, s);
+}
+function dayClosed(date, dayId) { const s = ses(date); return (s && s.c && s.c[dayId]) || null; }
+/* What is still open in a day: exercises that are neither locked nor fully ticked. */
+function dayLeft(date, day) {
+  return day.items.filter(it => { const e = exState(date, day.id, it.id); return !exDone(date, day.id, it) && doneCount(e, it.sets) < it.sets; })
+    .map(it => { const n = doneCount(exState(date, day.id, it.id), it.sets); return it.name + (n ? ' (' + n + ' of ' + it.sets + ' sets)' : ''); });
+}
+function closeDay(date, day) {
+  const s = sesDraft(date), skip = []; let n = 0;
+  s.d[day.id] = s.d[day.id] || {};
+  day.items.forEach(it => {
+    const e = s.d[day.id][it.id], ticked = doneCount(e, it.sets);
+    if (e && !e.x && ticked >= it.sets) e.x = 1;          // every set ticked, Finish not tapped: it was done
+    if (e && e.x) n++;
+    else skip.push(it.name + (ticked ? ' (' + ticked + ' of ' + it.sets + ' sets)' : ''));
+  });
+  s.c = s.c || {}; s.c[day.id] = { t: Date.now(), n: n, m: day.items.length, skip: skip };
+  Store.put('ses_' + date, s);
+}
+function reopenDay(date, dayId) { const s = sesDraft(date); if (s.c) delete s.c[dayId]; Store.put('ses_' + date, s); }
+/* One date, in words: finished (with what was skipped), started but not closed, or missed. */
+function workoutSummary(d) {
+  const s = ses(d), out = [];
+  const ids = {};
+  if (s && s.d) Object.keys(s.d).forEach(k => { ids[k] = 1; });
+  if (s && s.c) Object.keys(s.c).forEach(k => { ids[k] = 1; });
+  Object.keys(ids).forEach(dId => {
+    const day = getDay(dId), title = day.title || day.name, c = s.c && s.c[dId];
+    if (c) { out.push(title + ' finished ' + c.n + '/' + c.m + (c.skip && c.skip.length ? ', skipped: ' + c.skip.join(', ') : '')); return; }
+    const es = (s.d && s.d[dId]) || {};
+    if (Object.keys(es).some(k => { const e = es[k]; return e && (e.x || (e.s && e.s.some(Boolean))); })) {
+      const p = dayProgress(d, day); out.push(title + ' ' + p.done + '/' + p.total + ' done, not closed');
+    }
+  });
+  const first = Store.keys('ses_')[0], plan = getDay(dowOf(d));
+  if (!out.length && plan.items.length && d < todayKey() && first && d >= first.slice(4)) out.push((plan.title || plan.name) + ' missed');
+  return out;
 }
 function doneCount(st, sets) { let n = 0; for (let i = 0; i < sets; i++) if (st && st.s && st.s[i]) n++; return n; }
 function exDone(date, dayId, it) {
@@ -424,7 +466,9 @@ function checkinText(date) {
   L.push('Red days: ' + st.red.length + (st.red.length ? ' (' + st.red.map(x => d3(x.d) + ' ' + fmtN(x.v)).join(', ') + ')' : ''));
   const steps = st.days.filter(d => num((logOf(d) || {}).steps) != null).map(d => d3(d) + ' ' + fmtN(num(logOf(d).steps)) + '/' + fmtN(stepTarget(d)));
   L.push('Whoop steps vs target: ' + (steps.length ? steps.join(', ') + '. Hit ' + st.stepHit + ' of ' + st.stepDays : 'not logged'));
-  L.push('Workouts: ' + (st.workouts.length ? st.workouts.map(x => d3(x.d) + ' ' + (x.wo.day.title || x.wo.day.name) + ' ' + x.wo.done + '/' + x.wo.total).join(', ') : 'none ticked'));
+  const wl = [];
+  st.days.forEach(d => { if (d <= todayKey()) workoutSummary(d).forEach(x => wl.push(d3(d) + ' ' + x)); });
+  L.push('Workouts: ' + (wl.length ? wl.join('; ') : 'none yet'));
   const waist = st.days.map(d => (logOf(d) || {}).waist).filter(Boolean).pop();
   if (waist) L.push('Navel waist: ' + waist + ' cm');
   const prs = prList().filter(p => p.d && p.d >= st.days[0] && p.d <= st.days[6] && p.v);

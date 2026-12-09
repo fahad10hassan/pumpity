@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Pumpity 1.6. One hand-written file, no framework.
+<!-- Pumpity 1.7. One hand-written file, no framework.
      Order inside: styles, then the plan / PRs / form cards, then storage and sync, then the screens.
      Needs two small files next to it: sw.js (opens the app with no signal) and icon.png (home screen icon). -->
 <html lang="en">
@@ -123,6 +123,12 @@ select.in{-webkit-appearance:none;appearance:none}
 .ex.locked .ex-name{font-size:16px;color:var(--mute)}
 .ex.locked .tick{width:40px;height:40px;border-radius:13px}
 .ex.locked .tick svg{width:22px;height:22px}
+.ex.skipped{opacity:.55}
+.ex.skipped .ex-n{color:var(--dim)}
+.day-end{margin:18px 0 6px;text-align:center}
+.day-end p{margin:8px 0 0}
+.day-done .stat{margin-top:10px}
+.skip-list{margin:6px 0 4px;padding-left:20px;color:var(--mute);font-size:15px;line-height:1.5}
 .pr-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .pr-line .link{margin-top:0}
 .fb-h{font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:22px 0 4px}
@@ -271,7 +277,7 @@ pre.code{white-space:pre-wrap;word-break:break-word;background:var(--card2);bord
 /* ================= Pumpity: plan, PRs and form cards ================= */
 'use strict';
 
-const APP_VER = '1.6';
+const APP_VER = '1.7';
 const FB_VER = '12.17.1';
 
 /* To hard-wire cloud sync, replace null with your Firebase config object.
@@ -1082,8 +1088,9 @@ const histKey = it => it.lib || ('c-' + slug(it.name));
 function ses(date) { return Store.get('ses_' + date); }
 function exState(date, dayId, itemId) { const s = ses(date); return (s && s.d && s.d[dayId] && s.d[dayId][itemId]) || null; }
 /* Sessions written by 1.6 or later carry v: 2. In those an exercise is finished only when it is locked (x: 1).
-   Older sessions have no lock, so there an exercise with every set ticked counts as finished. */
-function setExState(date, dayId, it, patch) {
+   Older sessions have no lock, so there an exercise with every set ticked counts as finished.
+   c[dayId] = { t, n, m, skip } is written when he taps "Finish workout": n of m finished, and the names of the rest. */
+function sesDraft(date) {
   const s = clone(ses(date) || { d: {} });
   delete s.t;
   s.d = s.d || {};
@@ -1094,11 +1101,52 @@ function setExState(date, dayId, it, patch) {
     }));
     s.v = 2;
   }
+  return s;
+}
+function setExState(date, dayId, it, patch) {
+  const s = sesDraft(date);
   s.d[dayId] = s.d[dayId] || {};
   const cur = s.d[dayId][it.id] || { s: [] };
   Object.assign(cur, patch); cur.k = histKey(it); cur.n = it.name;
   s.d[dayId][it.id] = cur;
   Store.put('ses_' + date, s);
+}
+function dayClosed(date, dayId) { const s = ses(date); return (s && s.c && s.c[dayId]) || null; }
+/* What is still open in a day: exercises that are neither locked nor fully ticked. */
+function dayLeft(date, day) {
+  return day.items.filter(it => { const e = exState(date, day.id, it.id); return !exDone(date, day.id, it) && doneCount(e, it.sets) < it.sets; })
+    .map(it => { const n = doneCount(exState(date, day.id, it.id), it.sets); return it.name + (n ? ' (' + n + ' of ' + it.sets + ' sets)' : ''); });
+}
+function closeDay(date, day) {
+  const s = sesDraft(date), skip = []; let n = 0;
+  s.d[day.id] = s.d[day.id] || {};
+  day.items.forEach(it => {
+    const e = s.d[day.id][it.id], ticked = doneCount(e, it.sets);
+    if (e && !e.x && ticked >= it.sets) e.x = 1;          // every set ticked, Finish not tapped: it was done
+    if (e && e.x) n++;
+    else skip.push(it.name + (ticked ? ' (' + ticked + ' of ' + it.sets + ' sets)' : ''));
+  });
+  s.c = s.c || {}; s.c[day.id] = { t: Date.now(), n: n, m: day.items.length, skip: skip };
+  Store.put('ses_' + date, s);
+}
+function reopenDay(date, dayId) { const s = sesDraft(date); if (s.c) delete s.c[dayId]; Store.put('ses_' + date, s); }
+/* One date, in words: finished (with what was skipped), started but not closed, or missed. */
+function workoutSummary(d) {
+  const s = ses(d), out = [];
+  const ids = {};
+  if (s && s.d) Object.keys(s.d).forEach(k => { ids[k] = 1; });
+  if (s && s.c) Object.keys(s.c).forEach(k => { ids[k] = 1; });
+  Object.keys(ids).forEach(dId => {
+    const day = getDay(dId), title = day.title || day.name, c = s.c && s.c[dId];
+    if (c) { out.push(title + ' finished ' + c.n + '/' + c.m + (c.skip && c.skip.length ? ', skipped: ' + c.skip.join(', ') : '')); return; }
+    const es = (s.d && s.d[dId]) || {};
+    if (Object.keys(es).some(k => { const e = es[k]; return e && (e.x || (e.s && e.s.some(Boolean))); })) {
+      const p = dayProgress(d, day); out.push(title + ' ' + p.done + '/' + p.total + ' done, not closed');
+    }
+  });
+  const first = Store.keys('ses_')[0], plan = getDay(dowOf(d));
+  if (!out.length && plan.items.length && d < todayKey() && first && d >= first.slice(4)) out.push((plan.title || plan.name) + ' missed');
+  return out;
 }
 function doneCount(st, sets) { let n = 0; for (let i = 0; i < sets; i++) if (st && st.s && st.s[i]) n++; return n; }
 function exDone(date, dayId, it) {
@@ -1236,7 +1284,9 @@ function checkinText(date) {
   L.push('Red days: ' + st.red.length + (st.red.length ? ' (' + st.red.map(x => d3(x.d) + ' ' + fmtN(x.v)).join(', ') + ')' : ''));
   const steps = st.days.filter(d => num((logOf(d) || {}).steps) != null).map(d => d3(d) + ' ' + fmtN(num(logOf(d).steps)) + '/' + fmtN(stepTarget(d)));
   L.push('Whoop steps vs target: ' + (steps.length ? steps.join(', ') + '. Hit ' + st.stepHit + ' of ' + st.stepDays : 'not logged'));
-  L.push('Workouts: ' + (st.workouts.length ? st.workouts.map(x => d3(x.d) + ' ' + (x.wo.day.title || x.wo.day.name) + ' ' + x.wo.done + '/' + x.wo.total).join(', ') : 'none ticked'));
+  const wl = [];
+  st.days.forEach(d => { if (d <= todayKey()) workoutSummary(d).forEach(x => wl.push(d3(d) + ' ' + x)); });
+  L.push('Workouts: ' + (wl.length ? wl.join('; ') : 'none yet'));
   const waist = st.days.map(d => (logOf(d) || {}).waist).filter(Boolean).pop();
   if (waist) L.push('Navel waist: ' + waist + ' cm');
   const prs = prList().filter(p => p.d && p.d >= st.days[0] && p.d <= st.days[6] && p.v);
@@ -1381,10 +1431,28 @@ function viewToday() {
     return h + '<section class="card rest-day"><b>Rest day</b><span class="muted">Weigh in, hit your steps, and do the weekly check-in in Log.</span></section>' +
       '<div class="btn-row"><button class="btn" data-act="edit">Edit this day</button></div>';
   }
+  const closed = dayClosed(date, day.id);
+  if (closed) return h + closedHTML(day, closed, date);
   const p = dayProgress(date, day);
   h += '<div class="sum"><b>' + p.done + ' / ' + p.total + '</b><div class="bar"><span style="width:' + (p.total ? Math.round(100 * p.done / p.total) : 0) + '%"></span></div><button class="btn sm" data-act="edit">Edit</button></div>';
   const cur = (day.items.filter(it => !exDone(date, day.id, it))[0] || {}).id;
-  return h + day.items.map((it, i) => cardHTML(day, it, i, date, cur)).join('');
+  return h + day.items.map((it, i) => cardHTML(day, it, i, date, cur)).join('') +
+    '<div class="day-end"><button class="btn wide' + (p.total && p.done >= p.total ? ' pri' : '') + '" data-act="day-finish">Finish workout</button>' +
+    '<p class="muted small">Closes this session and records what was skipped.</p></div>';
+}
+/* A closed day: one summary line, then every exercise as done or skipped. Nothing can be ticked until it is reopened. */
+function closedHTML(day, c, date) {
+  const skip = c.skip || [];
+  return '<section class="card ck-card done day-done"><div class="ck-h"><span class="ck on">' + ICON.check + '</span><div class="grow"><div class="ck-t">Workout finished</div>' +
+    '<div class="ck-v">' + c.n + ' of ' + c.m + ' done</div></div><button class="link" data-act="day-reopen">Reopen</button></div>' +
+    (skip.length ? '<div class="stat">Skipped: ' + esc(skip.join(', ')) + '</div>' : '') + '</section>' +
+    day.items.map((it, i) => {
+      const ok = exDone(date, day.id, it), st = exState(date, day.id, it.id) || {};
+      return '<section class="card ex locked' + (ok ? ' done' : ' skipped') + '" data-item="' + esc(it.id) + '"><div class="ex-top"><div class="ex-main">' +
+        '<div class="ex-name"><span class="ex-n">' + (i + 1) + '</span>' + esc(it.name) + '</div>' +
+        '<div class="ex-last">' + (ok ? esc(st.w ? st.w + ' kg' : setsReps(it)) : 'Skipped') + '</div></div>' +
+        (ok ? '<span class="tick on">' + ICON.check + '</span>' : '') + '</div></section>';
+    }).join('');
 }
 function prefillW(st, last) {
   if (st && st.w !== undefined) return st.w;
@@ -1473,7 +1541,11 @@ function afterTick(locked) {
   render({ keep: true });
   if (!locked) return;
   const p = dayProgress(UI.date, getDay(UI.day));
-  if (p.total && p.done === p.total) { toast('Session done. ' + p.total + ' of ' + p.total + '.'); return; }
+  if (p.total && p.done === p.total) {
+    toast('All ' + p.total + ' done. Tap Finish workout.');
+    const end = $('.day-end'); if (end && end.scrollIntoView) end.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
   const nx = $('.ex.cur');
   if (nx && nx.scrollIntoView) nx.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -1806,6 +1878,22 @@ const ACTIONS = {
     Timer.stop(); delete UI.open[it.id];
     afterTick(true);
   },
+  'day-finish'() {
+    const day = getDay(UI.day), left = dayLeft(UI.date, day);
+    if (!left.length) { ACTIONS['day-finish-ok'](); return; }
+    openSheet(sheetHead('Finish workout?') +
+      '<p style="margin:0 0 4px">' + left.length + ' of ' + day.items.length + ' not done. They will be recorded as skipped:</p>' +
+      '<ul class="skip-list">' + left.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+      '<div class="btn-row"><button class="btn pri" data-act="day-finish-ok">Finish workout</button><button class="btn" data-act="close-sheet">Keep going</button></div>');
+  },
+  'day-finish-ok'() {
+    const day = getDay(UI.day);
+    closeDay(UI.date, day); closeSheet(); Timer.stop(); UI.open = {};
+    render();
+    const c = dayClosed(UI.date, day.id);
+    toast('Workout finished. ' + c.n + ' of ' + c.m + ' done.');
+  },
+  'day-reopen'() { reopenDay(UI.date, UI.day); render(); },
   'fb-open'(el) { fbSheet(el.dataset.ex || ''); },
   'fb-save'(el) {
     const box = $('#fbk-text'), txt = box ? box.value.trim() : '';

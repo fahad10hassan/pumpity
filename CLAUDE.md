@@ -38,6 +38,7 @@ Pumpity is Fahad's personal training app: an iPhone web app opened from the home
 - The Log asks for four things a day: morning weight, incline walk (yes or no), calories and protein, Whoop steps. No waist, fat or carbs.
 - Today asks for one number per exercise at most (the weight, or the best hold for timed work). No reps per set, no note box.
 - An exercise is done in two steps: tick the sets, then tap **Finish**. Finish locks the card (tap the green tick to unlock, it asks first). One tap on the grey tick finishes without ticking each set, because he does not always have the phone in hand.
+- **Finish workout** at the bottom of the day closes the session: it stores how many exercises were finished and the names of the rest (`ses.c[dayId] = { t, n, m, skip }`), and the day turns read-only until he taps Reopen. An exercise with every set ticked counts as done even without Finish. The check-in text then says, per day: finished (with what was skipped), started but not closed, or missed.
 - The rest timer runs between sets only. Nothing runs after the last set; he is walking to the next machine.
 - Rest times: heavy first lifts 3:00, other big lifts 2:00 to 2:30, small single-joint moves 1:00 to 1:15. He finds 1:00 too short for big lifts, and does not want long rests everywhere.
 - A wrong PR must be fixable from the exercise ("Change PR"). A second PR change on the same day replaces that day's history entry.
