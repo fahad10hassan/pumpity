@@ -17,7 +17,7 @@ const ICON = {
   log: svg('<path d="M4 5v14h16M8 15l3-4 3 2 4-6"/>')
 };
 
-const UI = { tab: 'today', prevTab: 'today', day: dowOf(todayKey()), date: todayKey(), logDate: todayKey(), edit: false, open: {}, pending: false, logEdit: {}, note: {}, histAll: false };
+const UI = { tab: 'today', prevTab: 'today', day: dowOf(todayKey()), date: todayKey(), logDate: todayKey(), edit: false, open: {}, pending: false, logEdit: {}, note: {}, histAll: false, wait: false, ask: null };
 
 function isTyping() { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
 function softRender() { if (isTyping()) { UI.pending = true; return; } render({ keep: true }); }
@@ -42,11 +42,24 @@ function closeSheet() { $('#sheet').hidden = true; $('#backdrop').hidden = true;
 const sheetHead = t => '<div class="sheet-h"><h3>' + esc(t) + '</h3><button class="icon-btn" data-act="close-sheet" aria-label="Close">' + ICON.x + '</button></div>';
 
 /* ---------- frame ---------- */
+/* Inside Claude, on a device that has no copy yet: nothing is shown or changed until the stored data has arrived,
+   so an early tap can never overwrite what is already saved. */
+function waitHTML() {
+  const off = Cloud.status === 'off', slow = Cloud.slow;
+  return '<div class="rest-day"><b>' + (off ? 'Storage not reachable' : (slow ? 'Still trying…' : 'Getting your data…')) + '</b><span class="muted">' +
+    (off ? 'Open this page in Claude while signed in.' : (slow ? 'No answer yet. Keep this page open. It loads when the connection is back.' : 'One moment.')) + '</span></div>';
+}
+/* A question asked inside the page. The browser's own confirm box is refused where the page runs inside Claude. */
+function ask(title, msg, ok, fn) {
+  UI.ask = fn;
+  openSheet(sheetHead(title) + '<p style="margin:0;font-size:16.5px;line-height:1.45">' + esc(msg) + '</p>' +
+    '<div class="btn-row"><button class="btn pri" data-act="ask-ok">' + esc(ok) + '</button><button class="btn" data-act="close-sheet">Cancel</button></div>');
+}
 function render(opts) {
   UI.date = todayKey();
   const v = $('#view'), top = v.scrollTop, drafts = {};
   if (opts && opts.keep) v.querySelectorAll('input[id^="lg-"]').forEach(i => { drafts[i.id] = i.value; });
-  v.innerHTML = (VIEWS[UI.tab] || viewToday)();
+  v.innerHTML = UI.wait ? waitHTML() : (VIEWS[UI.tab] || viewToday)();
   Object.keys(drafts).forEach(id => { const i = document.getElementById(id); if (i) i.value = drafts[id]; });
   v.scrollTop = (opts && opts.keep) ? top : 0;
   renderHeader();
@@ -420,37 +433,6 @@ function viewLog() {
 
 /* ---------- Settings ---------- */
 const RULE_TEXT = 'match /users/{uid}/gym/{doc} {\n  allow read, write: if request.auth != null && request.auth.uid == uid;\n}';
-function cloudCardHTML() {
-  const c = Cloud, n = Store.pending();
-  if (c.status === 'off') {
-    return '<p class="muted small" style="margin:0">Off for now. Everything is saved on this phone only.</p>';
-  }
-  if (c.status === 'loading') return '<p class="muted" style="margin:0">Connecting to Firebase…</p>';
-  if (c.status === 'unreachable') {
-    return '<p class="muted small" style="margin:0">Could not reach Firebase. Your data is safe on this phone and will upload later.</p>' +
-      '<div class="btn-row"><button class="btn" data-act="cloud-retry">Try again</button>' + (FIREBASE_CONFIG ? '' : '<button class="btn ghost bad" data-act="cloud-forget">Remove config</button>') + '</div>';
-  }
-  if (c.status === 'signedout') {
-    return '<p class="muted small" style="margin:0 0 10px">Sign in once. After that your data is backed up and follows you to any device.</p>' +
-      '<label class="fld" style="margin-top:0">Email<input class="in" id="au-email" type="email" autocomplete="username" autocapitalize="none"></label>' +
-      '<label class="fld">Password<input class="in" id="au-pw" type="password" autocomplete="current-password"></label>' +
-      '<div class="btn-row"><button class="btn pri" data-act="cloud-signin">Sign in</button><button class="btn" data-act="cloud-signup">Create account</button></div>' +
-      '<div class="btn-row"><button class="btn ghost" data-act="cloud-google">Continue with Google</button><button class="btn ghost" data-act="cloud-reset">Forgot password</button></div>';
-  }
-  const who = '<p style="margin:0 0 4px;font-weight:700">' + esc((c.user && (c.user.email || 'Signed in')) || '') + '</p>';
-  if (c.status === 'denied') {
-    return who + '<span class="pill bad">Firebase refused the save. Add this block inside your Firestore rules, then try again.</span>' +
-      '<pre class="code">' + esc(RULE_TEXT) + '</pre>' +
-      '<div class="btn-row"><button class="btn" data-act="rules-copy">Copy rule</button><button class="btn pri" data-act="cloud-retry">Try again</button></div>' +
-      '<div class="btn-row"><button class="btn ghost" data-act="cloud-signout">Sign out</button></div>';
-  }
-  if (c.status === 'error') {
-    return who + '<span class="pill bad">Sync error: ' + esc(c.err) + '</span><div class="btn-row"><button class="btn pri" data-act="cloud-retry">Try again</button><button class="btn ghost" data-act="cloud-signout">Sign out</button></div>';
-  }
-  const t = c.lastSync ? new Date(c.lastSync) : null;
-  return who + '<p class="muted small" style="margin:0">' + (n ? n + ' change' + (n > 1 ? 's' : '') + ' waiting to upload.' : 'Everything is backed up.' + (t ? ' Last sync ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + '.' : '')) + '</p>' +
-    '<div class="btn-row"><button class="btn ghost" data-act="cloud-signout">Sign out</button></div>';
-}
 const sRow = (act, title, sub) => '<button class="srow" data-act="' + act + '"><div class="grow"><div class="srow-t">' + title + '</div><div class="srow-s">' + sub + '</div></div>' + ICON.right + '</button>';
 function viewSettings() {
   const S = settings(), cp = nextCheckpoint(todayKey());
@@ -523,9 +505,7 @@ const ACTIONS = {
   tick(el) {
     const it = findItem(el.dataset.item); if (!it) return;
     if (exDone(UI.date, UI.day, it)) {
-      if (!confirm('Unlock ' + it.name + '?')) return;
-      setExState(UI.date, UI.day, it, { x: 0 });
-      render({ keep: true });
+      ask('Unlock?', it.name + ' opens again. Your ticks stay.', 'Unlock', () => { setExState(UI.date, UI.day, it, { x: 0 }); render({ keep: true }); });
       return;
     }
     const st = exState(UI.date, UI.day, it.id) || { s: [] };
@@ -616,9 +596,8 @@ const ACTIONS = {
   },
   'del-item'(el) {
     const day = clone(getDay(UI.day)), it = day.items.find(x => x.id === el.dataset.item);
-    if (!it || !confirm('Remove "' + it.name + '" from ' + day.name + '?')) return;
-    day.items = day.items.filter(x => x !== it);
-    saveDay(day); render({ keep: true });
+    if (!it) return;
+    ask('Remove exercise?', it.name + ' is taken out of ' + day.name + '.', 'Remove', () => { day.items = day.items.filter(x => x !== it); saveDay(day); render({ keep: true }); });
   },
 
   'pr-open'(el) {
@@ -646,8 +625,9 @@ const ACTIONS = {
   },
   'pr-del'(el) {
     const p = prGet(el.dataset.id);
-    if (!p || !confirm('Delete "' + p.name + '"?')) return;
-    Store.remove('pr_' + el.dataset.id); closeSheet(); render({ keep: true });
+    if (!p) return;
+    const id = el.dataset.id;
+    ask('Delete PR?', p.name + ' and its history are removed.', 'Delete', () => { Store.remove('pr_' + id); render({ keep: true }); });
   },
   async 'pr-copy'() { toast((await copyText(prsToText())) ? 'Strength log copied.' : 'Could not copy.'); },
 
@@ -738,10 +718,10 @@ const ACTIONS = {
   'open-bk'() {
     openSheet(sheetHead('Backup file') +
       '<p class="muted small" style="margin:0 0 12px">A copy of everything in the app, as text. Keep it somewhere safe.</p>' +
-      '<div class="btn-row" style="margin-top:0"><button class="btn" data-act="bk-copy">Copy backup</button><button class="btn" data-act="bk-file">Save as file</button></div>' +
+      '<div class="btn-row" style="margin-top:0"><button class="btn" data-act="bk-copy">Copy backup</button>' + (TARGET === 'web' ? '<button class="btn" data-act="bk-file">Save as file</button>' : '') + '</div>' +
       '<textarea class="in" id="bk-text" style="min-height:90px;margin-top:14px" placeholder="Paste a backup here to restore it"></textarea>' +
       '<div class="btn-row"><button class="btn" data-act="bk-import">Restore pasted backup</button></div>' +
-      ((!FIREBASE_CONFIG && Cloud.status === 'off') ? '<div style="text-align:center;margin-top:14px"><button class="link" data-act="open-fb">Connect Firebase by hand</button></div>' : ''));
+      ((TARGET === 'web' && !FIREBASE_CONFIG && Cloud.status === 'off') ? '<div style="text-align:center;margin-top:14px"><button class="link" data-act="open-fb">Connect Firebase by hand</button></div>' : ''));
   },
   'open-fb'() {
     openSheet(sheetHead('Connect Firebase') +
@@ -753,13 +733,15 @@ const ACTIONS = {
     const p = parsePlan($('#plan-text').value);
     const n = p.days.reduce((a, d) => a + d.items.length, 0);
     if (!p.found || !n) { toast('No days found. Start each day with its name, like "Monday – Pull".'); return; }
-    if (!confirm('Replace the whole week with ' + n + ' exercises across ' + p.found + ' days?')) return;
-    Store.put('plan', { days: p.days, rv: PLAN_RV }); closeSheet(); toast('Week replaced.'); UI.tab = 'today'; render();
+    ask('Replace the week?', n + ' exercises across ' + p.found + ' days take the place of the whole week. PRs and history stay.', 'Replace week', () => {
+      Store.put('plan', { days: p.days, rv: PLAN_RV }); toast('Week replaced.'); UI.tab = 'today'; render();
+    });
   },
   async 'plan-copy'() { toast((await copyText(planToText(plan()))) ? 'Plan copied.' : 'Could not copy.'); },
   'plan-reset'() {
-    if (!confirm('Go back to the built-in plan? Your PRs and history stay.')) return;
-    Store.put('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days, rv: PLAN_RV }); closeSheet(); toast('Plan reset.'); UI.tab = 'today'; render();
+    ask('Reset the plan?', 'The week goes back to the built-in plan. PRs and history stay.', 'Reset plan', () => {
+      Store.put('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days, rv: PLAN_RV }); toast('Plan reset.'); UI.tab = 'today'; render();
+    });
   },
   'w-import'() {
     const rows = parseDays($('#w-text').value);
@@ -783,38 +765,32 @@ const ACTIONS = {
     const h = document.getElementById('lg-hist'); if (h) h.scrollIntoView();
   },
   async 'bk-copy'() { toast((await copyText(backupJSON())) ? 'Backup copied. Paste it somewhere safe.' : 'Could not copy.'); },
-  'bk-file'() {
-    try {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([backupJSON()], { type: 'application/json' }));
-      a.download = 'pumpity-backup-' + todayKey() + '.json';
-      document.body.appendChild(a); a.click(); a.remove();
-    } catch (e) { toast('Could not save a file here. Use Copy backup.'); }
-  },
   'bk-import'() {
     let data = null;
     try { data = JSON.parse($('#bk-text').value); } catch (e) { data = null; }
     if (!data || !data.recs) { toast('That is not a Pumpity backup.'); return; }
-    if (!confirm('Restore this backup? Newer entries on this phone are kept.')) return;
-    let n = 0;
-    Object.keys(data.recs).forEach(k => {
-      const r = data.recs[k], l = Store.recs[k];
-      if (r && (!l || (r.t || 0) > (l.t || 0))) { Store.setRemote(k, r); Store.dirty[k] = 1; n++; }
+    ask('Restore this backup?', 'Entries that are newer here are kept.', 'Restore', () => {
+      let n = 0;
+      Object.keys(data.recs).forEach(k => {
+        const r = data.recs[k], l = Store.recs[k];
+        if (r && (!l || (r.t || 0) > (l.t || 0))) { Store.setRemote(k, r); Store.dirty[k] = 1; n++; }
+      });
+      Store.saveDirty(); Cloud.kickSoon(); toast(n + ' records restored.'); render();
     });
-    Store.saveDirty(); Cloud.kickSoon(); closeSheet(); toast(n + ' records restored.'); render();
   },
   'cloud-connect'() {
     const cfg = parseFbConfig($('#fb-text').value);
     if (!cfg) { toast('I could not find apiKey and projectId in that text.'); return; }
     Store.setLocal('fbcfg', cfg); closeSheet(); Cloud.init();
   },
-  'cloud-forget'() { if (confirm('Remove the Firebase config from this phone?')) { Store.setLocal('fbcfg', null); Cloud.m = null; Cloud.status = 'off'; Cloud.paint(); } },
-  'cloud-retry'() { if (!Cloud.m) location.reload(); else if (Cloud.user) Cloud.onUser(Cloud.user); },
+  'cloud-forget'() { ask('Remove config?', 'The Firebase config is removed from this phone.', 'Remove', () => { Store.setLocal('fbcfg', null); Cloud.m = null; Cloud.status = 'off'; Cloud.paint(); }); },
+  'cloud-retry'() { Cloud.retry(); },
+  'ask-ok'() { const fn = UI.ask; UI.ask = null; closeSheet(); if (fn) fn(); },
   'cloud-signin'() { Cloud.signIn($('#au-email').value.trim(), $('#au-pw').value, false); },
   'cloud-signup'() { Cloud.signIn($('#au-email').value.trim(), $('#au-pw').value, true); },
   'cloud-google'() { Cloud.google(); },
   'cloud-reset'() { const e = $('#au-email').value.trim(); if (!e) { toast('Type your email first.'); return; } Cloud.reset(e); },
-  'cloud-signout'() { if (confirm('Sign out? Your data stays on this phone.')) Cloud.signOut(); },
+  'cloud-signout'() { ask('Sign out?', 'Your data stays on this phone.', 'Sign out', () => Cloud.signOut()); },
   async 'rules-copy'() { toast((await copyText(RULE_TEXT)) ? 'Rule copied.' : 'Could not copy.'); }
 };
 
@@ -898,9 +874,11 @@ const Heal = {
 /* ---------- start ---------- */
 function boot() {
   Store.load();
+  UI.wait = TARGET === 'claude' && !Store.raw('plan');
   if (!Store.raw('plan')) Store.seed('plan', { days: parsePlan(DEFAULT_PLAN_TEXT).days, rv: PLAN_RV });
   DEFAULT_PRS.forEach((p, i) => Store.seed('pr_' + p[1], { name: p[2], g: p[0], v: p[3] || '', n: p[4] || '', o: i, d: p[5] || '', h: [] }));
 
+  if (typeof WEB_ACTIONS !== 'undefined') Object.assign(ACTIONS, WEB_ACTIONS);
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
@@ -927,7 +905,7 @@ function boot() {
   if (handled) toast('Claude has done ' + handled + ' of your feedback note' + (handled > 1 ? 's' : '') + '.');
   Cloud.init();
   try {
-    if ('serviceWorker' in navigator && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {
+    if (TARGET === 'web' && 'serviceWorker' in navigator && /^(https:|http:\/\/(localhost|127\.))/.test(location.href)) {
       navigator.serviceWorker.register('sw.js').catch(() => { /* offline start is optional */ });
     }
   } catch (e) { /* previews and private windows: run without it */ }

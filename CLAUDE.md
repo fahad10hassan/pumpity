@@ -10,11 +10,20 @@ Pumpity is Fahad's personal training app: an iPhone web app opened from the home
 - After a push, check that https://pumpity.netlify.app/version.txt shows the new version (about a minute). `build.py` writes that file.
 - **This repository is public on purpose. Do not make it private.** On Netlify's Free and Personal plans a private repo blocks every deploy of a commit pushed by anyone but the owner ("Unrecognized Git contributor"). Retrying from the Netlify dashboard is blocked too.
 
+## Two builds from one source (since 1.8, Dec 11)
+- `python3 build.py` makes both: `dist/` (the web app on Netlify, Firebase for backup) and `artifact/index.html` (the same app as a page inside Claude). They differ only in `src/cloud_web.js` versus `src/cloud_claude.js`, and in `TARGET` ('web' or 'claude').
+- Why the second one exists: Claude cannot read the web app's data. Inside Claude the data sits in the page's own database, so Claude reads what he logged and writes the plan or targets from the chat. He asked for this on Dec 11. It is a test; he decides which one to keep. Until then every change goes to both.
+- The Claude page: artifact slug `b67fbd91-c3b7-4ea4-ba8e-031d88680d3c`, https://claude.ai/artifact/PY5GpCnMkMNzokZGw1csdM, pinned in his sidebar. Publish `artifact/index.html` as `index.html` with the artifact tools (publish from files, with the slug and the live version as base). It declares `db` (rules: owner reads and writes, nobody else) and `ui` (claims all).
+- Its data: collection `gym`, one document per record key (`gym/log_2026-12-11`, `gym/plan`, `gym/fb`, ...). Extra fields for queries: `_kind` (log, ses, pr, plan, settings, fb) and `_d` (date of a log or ses). Read with db_get or db_query, for example the last 14 logs: where `_kind == log`, order by `_d` descending.
+- Writing a record from the chat: set the whole document, and give it `t` = the current time in milliseconds. The app keeps whichever copy has the newer `t`, so a document without a fresh `t` is ignored and overwritten. Feedback notes: read `gym/fb`, and after doing them write it back without the handled items (no `FB_DONE` needed there).
+- Inside Claude a page cannot use confirm or alert (use `ask()`), start a download, register a service worker, or fetch from other hosts.
+
 ## Layout
 - `src/shell.html`: page frame with `/*__CSS__*/` and `/*__JS__*/` placeholders.
 - `src/style.css`: all styles. Dark theme, orange accent.
 - `src/data.js`: `DEFAULT_PLAN_TEXT` (the week, in his Notes format), `DEFAULT_PRS`, `LIB` (exercise library with form cards), `DEFAULT_SETTINGS` (calorie, macro and step targets, weight checkpoints), `FIREBASE_CONFIG`.
-- `src/app1.js`: helpers, `Store` (localStorage, one record per key), `Cloud` (Firebase sync), plan parser, PR and log maths.
+- `src/app1.js`: helpers, `Store` (localStorage, one record per key), plan parser, PR and log maths, feedback notes, one-time data updates.
+- `src/cloud_web.js`: `Cloud` for the web build (Firebase sync, sign-in card, file download). `src/cloud_claude.js`: `Cloud` for the page inside Claude (the page's database).
 - `src/app2.js`: screens (Today, PRs, Log, Settings), actions, rest timer, drag to reorder, the iPhone viewport fix (`Heal`), `boot()`.
 - `src/sw.js`: service worker, network-first for the app's own files.
 
@@ -47,8 +56,9 @@ Pumpity is Fahad's personal training app: an iPhone web app opened from the home
 ## Tests
 - `python3 test/run.py`: full walk through the app at iPhone size (needs Python Playwright and `/usr/bin/google-chrome`). The clock is fixed at Tue 8 Dec 2026, so it gives the same result on any day.
 - `python3 test/sync.py`: sync rules against a stand-in for Firestore.
+- `python3 test/claude.py`: the Claude build against a stand-in for the page database: a new device waits for the stored data, nothing is written on load, the newest record wins, saves are spaced out, no browser dialogs.
 - Both tests load `test/site`, a copy of `dist/` with the Firebase config switched off (`test/testsite.py`). `run.py` also opens the real build once, only to check it reaches the sign-in form or fails softly.
-- Neither test signs in to real Firebase or runs on a real iPhone. Say so when reporting.
+- No test signs in to real Firebase, runs inside the real Claude viewer, or runs on a real iPhone. Say so when reporting.
 
 ## Writing for Fahad
 - Plain, simple English. Short. Steps numbered. No jargon without a one-line explanation.

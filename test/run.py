@@ -30,7 +30,7 @@ try:
         pg = ctx.new_page()
         pg.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         pg.on("pageerror", lambda e: errors.append("PAGEERROR " + str(e)))
-        pg.on("dialog", lambda d: d.accept())
+        pg.on("dialog", lambda d: (errors.append("DIALOG " + d.message), d.dismiss()))
         pg.clock.set_fixed_time("2026-12-08T10:00:00")
         pg.goto("http://localhost:8765/")
         pg.wait_for_selector(".ex")
@@ -110,6 +110,8 @@ try:
               and pg.evaluate("exState(todayKey(),'tue','cable-lateral-raise').x") == 1)
         shot("03b_locked")
         pg.click(lat + " .tick")
+        check("unlock asks inside the page, no browser dialog", "opens again" in pg.inner_text("#sheet") and pg.locator(lat + ".done").count() == 1, pg.inner_text("#sheet"))
+        pg.click('[data-act="ask-ok"]')
         check("tick on a locked exercise unlocks it, sets stay", pg.locator(lat + ".done").count() == 0 and pg.locator(lat + " .set.on").count() == 3
               and pg.inner_text(".sum b").replace(" ", "") == "1/12")
         pg.click(lat + " .tick")
@@ -183,6 +185,8 @@ try:
         check("added exercise is linked to its form card", pg.evaluate("getDay('tue').items.slice(-1)[0].lib") == "chest-press")
         check("reps normalised", pg.evaluate("getDay('tue').items.slice(-1)[0].reps") == "8-10")
         pg.click('.xrow:last-child .x-del')
+        check("delete asks inside the page first", "Chest press machine is taken out" in pg.inner_text("#sheet") and pg.evaluate("getDay('tue').items.length") == 13, pg.inner_text("#sheet"))
+        pg.click('[data-act="ask-ok"]')
         check("delete works", pg.evaluate("getDay('tue').items.length") == 12)
         pg.fill('[data-in="day-title"]', "Push day")
         check("title edits live", pg.inner_text("#h-title") == "Push day")
@@ -292,6 +296,7 @@ try:
         pg.click('[data-act="open-plan"]')
         pg.fill("#plan-text", raw)
         pg.click('[data-act="plan-import"]')
+        pg.click('[data-act="ask-ok"]')
         summ = pg.evaluate("plan().days.map(d => d.id + ':' + d.title + ':' + d.items.length + ':' + d.items.filter(i => i.lib).length)")
         print("imported:", summ)
         check("import: 5 days with exercises, all linked", summ == ["mon:Pull:10:10", "tue:Push:10:10", "wed:Legs + Abs:9:9", "thu:Rest:0:0",
@@ -304,6 +309,7 @@ try:
         pg.click('[data-act="settings"] >> nth=1')
         pg.click('[data-act="open-plan"]')
         pg.click('[data-act="plan-reset"]')
+        pg.click('[data-act="ask-ok"]')
         check("reset restores 12 on Tuesday", pg.evaluate("getDay('tue').items.length") == 12)
 
         # ---- backup
