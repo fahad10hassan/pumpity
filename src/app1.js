@@ -171,7 +171,7 @@ function dayLeft(date, day) {
   return day.items.filter(it => { const e = exState(date, day.id, it.id); return !exDone(date, day.id, it) && doneCount(e, it.sets) < it.sets; })
     .map(it => { const n = doneCount(exState(date, day.id, it.id), it.sets); return it.name + (n ? ' (' + n + ' of ' + it.sets + ' sets)' : ''); });
 }
-function closeDay(date, day) {
+function closeDay(date, day, note) {
   const s = sesDraft(date), skip = []; let n = 0;
   s.d[day.id] = s.d[day.id] || {};
   day.items.forEach(it => {
@@ -181,6 +181,7 @@ function closeDay(date, day) {
     else skip.push(it.name + (ticked ? ' (' + ticked + ' of ' + it.sets + ' sets)' : ''));
   });
   s.c = s.c || {}; s.c[day.id] = { t: Date.now(), n: n, m: day.items.length, skip: skip };
+  if (note) s.c[day.id].note = note;
   Store.put('ses_' + date, s);
 }
 function reopenDay(date, dayId) { const s = sesDraft(date); if (s.c) delete s.c[dayId]; Store.put('ses_' + date, s); }
@@ -192,7 +193,7 @@ function workoutSummary(d) {
   if (s && s.c) Object.keys(s.c).forEach(k => { ids[k] = 1; });
   Object.keys(ids).forEach(dId => {
     const day = getDay(dId), title = day.title || day.name, c = s.c && s.c[dId];
-    if (c) { out.push(title + ' finished ' + c.n + '/' + c.m + (c.skip && c.skip.length ? ', skipped: ' + c.skip.join(', ') : '')); return; }
+    if (c) { out.push(title + ' finished ' + c.n + '/' + c.m + (c.skip && c.skip.length ? ', skipped: ' + c.skip.join(', ') : '') + (c.note ? ' (note: ' + c.note + ')' : '')); return; }
     const es = (s.d && s.d[dId]) || {};
     if (Object.keys(es).some(k => { const e = es[k]; return e && (e.x || (e.s && e.s.some(Boolean))); })) {
       const p = dayProgress(d, day); out.push(title + ' ' + p.done + '/' + p.total + ' done, not closed');

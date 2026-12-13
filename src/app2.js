@@ -116,7 +116,8 @@ function closedHTML(day, c, date) {
   const skip = c.skip || [];
   return '<section class="card ck-card done day-done"><div class="ck-h"><span class="ck on">' + ICON.check + '</span><div class="grow"><div class="ck-t">Workout finished</div>' +
     '<div class="ck-v">' + c.n + ' of ' + c.m + ' done</div></div><button class="link" data-act="day-reopen">Reopen</button></div>' +
-    (skip.length ? '<div class="stat">Skipped: ' + esc(skip.join(', ')) + '</div>' : '') + '</section>' +
+    (skip.length ? '<div class="stat">Skipped: ' + esc(skip.join(', ')) + '</div>' : '') +
+    (c.note ? '<div class="stat">Note: ' + esc(c.note) + '</div>' : '') + '</section>' +
     day.items.map((it, i) => {
       const ok = exDone(date, day.id, it), st = exState(date, day.id, it.id) || {};
       return '<section class="card ex locked' + (ok ? ' done' : ' skipped') + '" data-item="' + esc(it.id) + '"><div class="ex-top"><div class="ex-main">' +
@@ -518,15 +519,17 @@ const ACTIONS = {
   },
   'day-finish'() {
     const day = getDay(UI.day), left = dayLeft(UI.date, day);
-    if (!left.length) { ACTIONS['day-finish-ok'](); return; }
     openSheet(sheetHead('Finish workout?') +
-      '<p style="margin:0 0 4px">' + left.length + ' of ' + day.items.length + ' not done. They will be recorded as skipped:</p>' +
-      '<ul class="skip-list">' + left.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' +
+      (left.length ? '<p style="margin:0 0 4px">' + left.length + ' of ' + day.items.length + ' not done. They will be recorded as skipped:</p>' +
+        '<ul class="skip-list">' + left.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+        : '<p style="margin:0 0 4px">All ' + day.items.length + ' done.</p>') +
+      '<label class="fld">Note for today, if anything was different<textarea class="in plain" id="day-note" style="min-height:70px" placeholder="Swapped front raise for cable raise"></textarea></label>' +
       '<div class="btn-row"><button class="btn pri" data-act="day-finish-ok">Finish workout</button><button class="btn" data-act="close-sheet">Keep going</button></div>');
   },
   'day-finish-ok'() {
     const day = getDay(UI.day);
-    closeDay(UI.date, day); closeSheet(); Timer.stop(); UI.open = {};
+    const nb = $('#day-note'), note = nb ? nb.value.trim() : '';
+    closeDay(UI.date, day, note); closeSheet(); Timer.stop(); UI.open = {};
     render();
     const c = dayClosed(UI.date, day.id);
     toast('Workout finished. ' + c.n + ' of ' + c.m + ' done.');

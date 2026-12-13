@@ -141,7 +141,8 @@ try:
         check("finish asks first and lists what is not done", "10 of 12 not done" in pg.inner_text("#sheet") and "Incline Smith bench (2 of 4 sets)" in pg.inner_text("#sheet"), pg.inner_text("#sheet")[:200])
         pg.click('#sheet [data-act="close-sheet"]')
         check("keep going leaves the day open", pg.evaluate("dayClosed(todayKey(),'tue')") is None)
-        pg.click('[data-act="day-finish"]'); pg.click('[data-act="day-finish-ok"]')
+        pg.click('[data-act="day-finish"]'); pg.fill("#day-note", "Swapped dips for bench dips"); pg.click('[data-act="day-finish-ok"]')
+        check("day note is kept", pg.evaluate("dayClosed(todayKey(),'tue').note") == "Swapped dips for bench dips" and "Note: Swapped dips" in pg.inner_text(".day-done"))
         closed = pg.evaluate("dayClosed(todayKey(),'tue')")
         check("day closed with counts and names", closed["n"] == 2 and closed["m"] == 12 and closed["skip"][0] == "Incline Smith bench (2 of 4 sets)" and len(closed["skip"]) == 10, closed)
         check("closed day is read-only", "2 of 12 done" in pg.inner_text(".day-done") and pg.locator(".ex.skipped").count() == 10 and pg.locator(".ex .set").count() == 0
